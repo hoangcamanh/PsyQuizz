@@ -63,9 +63,9 @@ export interface BankingGatewayConfig {
 
 // Initial Mock Seed Data
 export const INITIAL_BANK_CONFIG: BankingGatewayConfig = {
-  bankCode: 'VPBank',
-  bankName: 'VPBank (Ngân hàng TMCP Việt Nam Thịnh Vượng)',
-  accountNumber: '39112082003',
+  bankCode: 'BIDV',
+  bankName: 'BIDV (Ngân hàng TMCP Đầu tư và Phát triển Việt Nam)',
+  accountNumber: '8980433702',
   accountHolder: 'LE HOANG ANH',
   qrImageUrl: '/qr-vpbank.jpg',
   monthlyPrice: 99000,
