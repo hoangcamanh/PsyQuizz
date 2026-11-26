@@ -36,6 +36,7 @@ import {
   ChevronRight,
   Eye,
   Check,
+  Copy,
   X
 } from 'lucide-react';
 import { 
@@ -61,8 +62,15 @@ import { getPricingConfig, savePricingConfig } from '@/config/pricing';
 export default function AdminDashboardPage() {
   // Authentication State
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [adminToken, setAdminToken] = useState<string>('');
   const [adminPin, setAdminPin] = useState<string>('');
   const [loginError, setLoginError] = useState<string>('');
+  const [readiness, setReadiness] = useState<{
+    cloudConfigured: boolean;
+    sepayKeyConfigured: boolean;
+    usingCustomPin: boolean;
+  } | null>(null);
+  const [webhookOrigin, setWebhookOrigin] = useState<string>('https://psyquizz-six.vercel.app');
 
   // Language State from global i18n
   const { locale } = useTranslation();
@@ -119,54 +127,137 @@ export default function AdminDashboardPage() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Check session on load
+  // Check session on load & set webhook origin
   useEffect(() => {
-    const session = sessionStorage.getItem('psyquizz_admin_session');
-    if (session === 'authenticated') {
-      setIsAuthenticated(true);
+    if (typeof window !== 'undefined') {
+      setWebhookOrigin(window.location.origin);
+    }
+    const token = sessionStorage.getItem('psyquizz_admin_token');
+    if (token) {
+      fetch('/api/admin/auth', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store'
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.authenticated) {
+            setAdminToken(token);
+            setIsAuthenticated(true);
+            if (data.readiness) setReadiness(data.readiness);
+          } else {
+            sessionStorage.removeItem('psyquizz_admin_session');
+            sessionStorage.removeItem('psyquizz_admin_token');
+          }
+        })
+        .catch(() => {
+          // keep logged out
+        });
     }
   }, []);
 
-  // Sync with live real-time telemetry from user interactions
-  useEffect(() => {
-    const sync = () => {
-      const data = getLiveAnalytics();
-      setLiveData(data);
-      if (data.transactions && data.transactions.length > 0) {
-        setTransactions((prev) => {
-          const ids = new Set(prev.map((t) => t.id));
-          const newTxns = (data.transactions as any[]).filter((t) => !ids.has(t.id));
-          return [...newTxns, ...prev];
-        });
-      }
-      if (data.subscribers && data.subscribers.length > 0) {
-        setSubscribers((prev) => {
-          const ids = new Set(prev.map((s) => s.id));
-          const newSubs = (data.subscribers as any[]).filter((s) => !ids.has(s.id));
-          return [...newSubs, ...prev];
-        });
-      }
-    };
-    sync();
-    const interval = setInterval(sync, 2500);
-    return () => clearInterval(interval);
-  }, []);
+  // Sync with Cloud DB & real-time telemetry
+  const syncDashboard = async (tokenOverride?: string) => {
+    const activeToken = tokenOverride || adminToken;
+    if (!activeToken) {
+      const local = getLiveAnalytics();
+      setLiveData(local);
+      return;
+    }
 
-  const handleLogin = (e: React.FormEvent) => {
+    try {
+      const res = await fetch('/api/admin/dashboard', {
+        headers: { Authorization: `Bearer ${activeToken}` },
+        cache: 'no-store'
+      });
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+
+      if (Array.isArray(data.transactions)) setTransactions(data.transactions);
+      if (Array.isArray(data.subscribers)) setSubscribers(data.subscribers);
+      if (data.bankConfig) setBankConfig(data.bankConfig);
+      if (data.pricingConfig) savePricingConfig(data.pricingConfig);
+      if (data.readiness) setReadiness(data.readiness);
+      if (data.outflows) {
+        setAiTokensCost(Number(data.outflows.aiTokensCost) || 0);
+        setHostingCost(Number(data.outflows.hostingCost) || 0);
+      }
+
+      if (data.telemetry) {
+        const localFallback = getLiveAnalytics();
+        setLiveData({
+          ...localFallback,
+          ...data.telemetry,
+          testsCompleted: data.telemetry.testsCompleted || localFallback.testsCompleted,
+          affiliateClicks: data.telemetry.affiliateClicks || localFallback.affiliateClicks
+        });
+      }
+    } catch {
+      // silent background sync
+    }
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated || !adminToken) return;
+    syncDashboard(adminToken);
+    const interval = setInterval(() => syncDashboard(adminToken), 3000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, adminToken]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Default master key is 'psyadmin2026' or 'admin123'
-    if (adminPin === 'psyadmin2026' || adminPin === 'admin123' || adminPin === 'psyquizz') {
-      setIsAuthenticated(true);
-      sessionStorage.setItem('psyquizz_admin_session', 'authenticated');
-      setLoginError('');
-    } else {
-      setLoginError('Mật mã quản trị viên không chính xác. (Mặc định: psyadmin2026)');
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: adminPin })
+      });
+      const data = await res.json();
+      if (res.ok && data?.authenticated && data?.token) {
+        setAdminToken(data.token);
+        setIsAuthenticated(true);
+        if (data.readiness) setReadiness(data.readiness);
+        sessionStorage.setItem('psyquizz_admin_session', 'authenticated');
+        sessionStorage.setItem('psyquizz_admin_token', data.token);
+        setLoginError('');
+      } else {
+        setLoginError(
+          adminLang === 'vi'
+            ? data?.error || 'Mật mã quản trị viên không chính xác.'
+            : 'Invalid Master Admin PIN.'
+        );
+      }
+    } catch {
+      setLoginError(adminLang === 'vi' ? 'Không thể kết nối máy chủ.' : 'Unable to reach server.');
     }
   };
 
   const handleLogout = () => {
     setIsAuthenticated(false);
+    setAdminToken('');
     sessionStorage.removeItem('psyquizz_admin_session');
+    sessionStorage.removeItem('psyquizz_admin_token');
+  };
+
+  const runAdminAction = async (action: string, payload: Record<string, unknown> = {}) => {
+    if (!adminToken) return null;
+    const res = await fetch('/api/admin/action', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({ action, ...payload })
+    });
+    if (res.status === 401) {
+      handleLogout();
+      return null;
+    }
+    return res.json();
   };
 
   // -------------------------------------------------------------
@@ -216,104 +307,46 @@ export default function AdminDashboardPage() {
   const lifetimeCount = lifetimeTxns.length;
   const lifetimeAmount = lifetimeTxns.reduce((sum, t) => sum + t.amount, 0);
 
-  // Handle Simulate Bank Webhook Event
-  const handleSimulatePayment = () => {
+  // Handle Simulate Bank Webhook Event via Server Cloud Store
+  const handleSimulatePayment = async () => {
     if (!simKey.trim()) return;
+    const normKey = simKey.trim().toUpperCase();
 
-    let plan: 'monthly' | 'yearly' | 'lifetime' = 'monthly';
-    if (simAmount >= 699000) plan = 'lifetime';
-    else if (simAmount >= 299000) plan = 'yearly';
-
-    const newTxn: BankTransaction = {
-      id: `TXN-${Date.now().toString().slice(-4)}`,
-      gateway: simGateway,
-      accountNumber: bankConfig.accountNumber,
+    const data = await runAdminAction('simulate_payment', {
+      anonymousKey: normKey,
       amount: simAmount,
-      description: `${simKey.trim().toUpperCase()} NANG CAP PREMIUM`,
-      anonymousKey: simKey.trim().toUpperCase(),
-      plan,
-      status: 'matched',
-      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
-      transactionRef: `FT${Math.floor(1000000000 + Math.random() * 9000000000)}`
-    };
+      gateway: simGateway
+    });
 
-    // Update transactions
-    setTransactions([newTxn, ...transactions]);
-
-    // Check if subscriber exists or create new
-    const existingIndex = subscribers.findIndex((s) => s.anonymousKey === newTxn.anonymousKey);
-    const expireDate = new Date();
-    expireDate.setDate(expireDate.getDate() + (plan === 'lifetime' ? 36500 : plan === 'yearly' ? 365 : 30));
-
-    if (existingIndex >= 0) {
-      const updated = [...subscribers];
-      updated[existingIndex] = {
-        ...updated[existingIndex],
-        status: 'active',
-        plan,
-        amountPaid: updated[existingIndex].amountPaid + simAmount,
-        expiresAt: expireDate.toISOString().split('T')[0]
-      };
-      setSubscribers(updated);
-    } else {
-      const newSub: SubscriberRecord = {
-        id: `SUB-0${subscribers.length + 1}`,
-        anonymousKey: newTxn.anonymousKey,
-        plan,
-        amountPaid: simAmount,
-        registeredAt: new Date().toISOString().split('T')[0],
-        expiresAt: expireDate.toISOString().split('T')[0],
-        status: 'active',
-        aiTurnsUsed: 0,
-        paymentMethod: 'vietqr'
-      };
-      setSubscribers([newSub, ...subscribers]);
+    if (data?.ok) {
+      if (Array.isArray(data.transactions)) setTransactions(data.transactions);
+      if (Array.isArray(data.subscribers)) setSubscribers(data.subscribers);
+      setShowSimulateModal(false);
+      showToast(
+        adminLang === 'vi'
+          ? `Đã nhận tiền ${simAmount.toLocaleString()}đ và kích hoạt thành công cho ${normKey}!`
+          : `Simulated ${simAmount.toLocaleString()}đ payment and activated Plus for ${normKey}!`
+      );
     }
-
-    // Persist to local storage if user is testing in same browser
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(`psyquizz_plus_status_${newTxn.anonymousKey}`, 'true');
-    }
-
-    setShowSimulateModal(false);
-    showToast(`Đã nhận tiền ${simAmount.toLocaleString()}đ và kích hoạt thành công cho ${newTxn.anonymousKey}!`);
   };
 
-  // Manual Approve Transaction
-  const handleApproveManual = (txnId: string, assignedKey: string) => {
-    const updated = transactions.map((t) => {
-      if (t.id === txnId) {
-        return {
-          ...t,
-          status: 'matched' as const,
-          anonymousKey: assignedKey
-        };
-      }
-      return t;
+  // Manual Approve Transaction via Server Cloud Store
+  const handleApproveManual = async (txnId: string, assignedKey: string) => {
+    const normKey = assignedKey.trim().toUpperCase();
+    const data = await runAdminAction('approve_manual', {
+      txnId,
+      assignedKey: normKey
     });
-    setTransactions(updated);
 
-    // Also activate subscriber
-    const expireDate = new Date();
-    expireDate.setDate(expireDate.getDate() + 30);
-    const newSub: SubscriberRecord = {
-      id: `SUB-0${subscribers.length + 1}`,
-      anonymousKey: assignedKey,
-      plan: 'monthly',
-      amountPaid: 99000,
-      registeredAt: new Date().toISOString().split('T')[0],
-      expiresAt: expireDate.toISOString().split('T')[0],
-      status: 'active',
-      aiTurnsUsed: 0,
-      paymentMethod: 'manual_admin'
-    };
-    setSubscribers([newSub, ...subscribers]);
-
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(`psyquizz_plus_status_${assignedKey}`, 'true');
+    if (data?.ok) {
+      if (Array.isArray(data.transactions)) setTransactions(data.transactions);
+      if (Array.isArray(data.subscribers)) setSubscribers(data.subscribers);
+      showToast(
+        adminLang === 'vi'
+          ? `Đã duyệt thủ công và kích hoạt Plus cho ${normKey}!`
+          : `Approved and activated Plus for ${normKey}!`
+      );
     }
-
-    showToast(`Đã duyệt thủ công và kích hoạt Plus cho ${assignedKey}!`);
   };
 
   // -------------------------------------------------------------
@@ -347,11 +380,15 @@ export default function AdminDashboardPage() {
                 type="password"
                 value={adminPin}
                 onChange={(e) => setAdminPin(e.target.value)}
-                placeholder="Nhập mã truy cập..."
+                placeholder={adminLang === 'vi' ? 'Nhập mã truy cập quản trị...' : 'Enter Master Admin PIN...'}
                 className="w-full px-4 py-3 rounded-xl bg-black/50 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-purple-400 transition-colors text-sm font-mono"
                 autoFocus
               />
-              <p className="text-[11px] text-gray-500 font-mono">Gợi ý mặc định: psyadmin2026</p>
+              <p className="text-[11px] text-gray-500">
+                {adminLang === 'vi'
+                  ? 'Xác thực qua Server API (có thể cấu hình biến môi trường ADMIN_PIN trên Vercel).'
+                  : 'Verified via Server API (configurable via ADMIN_PIN env var on Vercel).'}
+              </p>
             </div>
 
             {loginError && (
@@ -658,6 +695,7 @@ export default function AdminDashboardPage() {
                           if (typeof window !== 'undefined') {
                             localStorage.setItem('psyquizz_admin_outflow_ai', String(val));
                           }
+                          runAdminAction('save_outflows', { aiTokensCost: val, hostingCost });
                         }}
                         className="w-28 px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 text-right font-mono text-rose-300 font-bold text-xs focus:outline-none focus:border-purple-400"
                       />
@@ -687,6 +725,7 @@ export default function AdminDashboardPage() {
                           if (typeof window !== 'undefined') {
                             localStorage.setItem('psyquizz_admin_outflow_hosting', String(val));
                           }
+                          runAdminAction('save_outflows', { aiTokensCost, hostingCost: val });
                         }}
                         className="w-28 px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 text-right font-mono text-rose-300 font-bold text-xs focus:outline-none focus:border-purple-400"
                       />
@@ -743,8 +782,8 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setSearchTxn(e.target.value)}
                   placeholder={
                     adminLang === 'vi'
-                      ? 'Tìm theo mã giao dịch, số tiền, nội dung CK, khóa PQ-...'
-                      : 'Search by transaction ID, amount, memo, PQ- key...'
+                      ? 'Tìm theo mã giao dịch, số tiền, PsyQuizz..., khóa PQ-...'
+                      : 'Search by transaction ID, amount, PsyQuizz memo, PQ- key...'
                   }
                   className="w-full bg-transparent text-xs text-white placeholder-gray-500 focus:outline-none"
                 />
@@ -914,33 +953,22 @@ export default function AdminDashboardPage() {
 
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!manualKeyInput.trim()) return;
                     const key = manualKeyInput.trim().toUpperCase();
-                    const expireDate = new Date();
-                    expireDate.setDate(expireDate.getDate() + (manualKeyPlan === 'lifetime' ? 36500 : manualKeyPlan === 'yearly' ? 365 : 30));
-                    
-                    const newSub: SubscriberRecord = {
-                      id: `SUB-0${subscribers.length + 1}`,
+                    const res = await runAdminAction('grant_manual', {
                       anonymousKey: key,
-                      plan: manualKeyPlan,
-                      amountPaid: 0,
-                      registeredAt: new Date().toISOString().split('T')[0],
-                      expiresAt: expireDate.toISOString().split('T')[0],
-                      status: 'active',
-                      aiTurnsUsed: 0,
-                      paymentMethod: 'manual_admin'
-                    };
-                    setSubscribers([newSub, ...subscribers]);
-                    if (typeof window !== 'undefined') {
-                      localStorage.setItem(`psyquizz_plus_status_${key}`, 'true');
+                      plan: manualKeyPlan
+                    });
+                    if (res?.ok && Array.isArray(res.subscribers)) {
+                      setSubscribers(res.subscribers);
+                      setManualKeyInput('');
+                      showToast(
+                        adminLang === 'vi'
+                          ? `Đã kích hoạt Plus gói ${manualKeyPlan} cho ${key}!`
+                          : `Activated Plus ${manualKeyPlan} plan for ${key}!`
+                      );
                     }
-                    setManualKeyInput('');
-                    showToast(
-                      adminLang === 'vi'
-                        ? `Đã kích hoạt Plus gói ${manualKeyPlan} cho ${key}!`
-                        : `Activated Plus ${manualKeyPlan} plan for ${key}!`
-                    );
                   }}
                   className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shrink-0 flex items-center gap-1.5 cursor-pointer"
                 >
@@ -1018,22 +1046,16 @@ export default function AdminDashboardPage() {
                           <td className="py-3.5 px-4 text-right space-x-2">
                             <button
                               type="button"
-                              onClick={() => {
-                                const updated = subscribers.map((item) => {
-                                  if (item.id === sub.id) {
-                                    return {
-                                      ...item,
-                                      status: item.status === 'active' ? ('expired' as const) : ('active' as const)
-                                    };
-                                  }
-                                  return item;
-                                });
-                                setSubscribers(updated);
-                                showToast(
-                                  adminLang === 'vi'
-                                    ? `Đã thay đổi trạng thái của ${sub.anonymousKey}!`
-                                    : `Updated status for ${sub.anonymousKey}!`
-                                );
+                              onClick={async () => {
+                                const res = await runAdminAction('toggle_subscriber', { subId: sub.id });
+                                if (res?.ok && Array.isArray(res.subscribers)) {
+                                  setSubscribers(res.subscribers);
+                                  showToast(
+                                    adminLang === 'vi'
+                                      ? `Đã thay đổi trạng thái của ${sub.anonymousKey}!`
+                                      : `Updated status for ${sub.anonymousKey}!`
+                                  );
+                                }
                               }}
                               className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white text-[11px] cursor-pointer"
                             >
@@ -1387,10 +1409,38 @@ export default function AdminDashboardPage() {
                 </h3>
                 <p className="text-xs text-gray-400 mt-1">
                   {adminLang === 'vi'
-                    ? 'Tài khoản thụ hưởng nhận tiền khi khách hàng nâng cấp gói PsyQuizz Plus qua VietQR Napas247.'
-                    : 'Recipient account for automated transfers when users upgrade to PsyQuizz Plus via VietQR Napas247.'}
+                    ? 'Tài khoản thụ hưởng nhận tiền khi khách hàng nâng cấp gói PsyQuizz Plus qua VietQR Napas247 (cú pháp: PsyQuizz [MÃ_PHIÊN]).'
+                    : 'Recipient account for automated transfers when users upgrade to PsyQuizz Plus via VietQR Napas247 (memo: PsyQuizz [SESSION_CODE]).'}
                 </p>
               </div>
+
+              {readiness && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                  <span
+                    className={`px-3 py-1 rounded-full border font-bold ${
+                      readiness.cloudConfigured
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    }`}
+                  >
+                    {readiness.cloudConfigured
+                      ? (adminLang === 'vi' ? '● Cloud DB Đã Kết Nối' : '● Cloud DB Connected')
+                      : (adminLang === 'vi' ? '○ Chưa gắn Cloud DB (Vercel KV/Redis)' : '○ Cloud DB Not Configured')}
+                  </span>
+
+                  <span
+                    className={`px-3 py-1 rounded-full border font-bold ${
+                      readiness.sepayKeyConfigured
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    }`}
+                  >
+                    {readiness.sepayKeyConfigured
+                      ? (adminLang === 'vi' ? '● SePay API Key Sẵn Sàng' : '● SePay API Key Active')
+                      : (adminLang === 'vi' ? '○ Chưa cài SEPAY_WEBHOOK_API_KEY' : '○ Missing SEPAY_WEBHOOK_API_KEY')}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Balanced Grid: 2 Equal / Proportionate Columns */}
@@ -1480,14 +1530,27 @@ export default function AdminDashboardPage() {
 
                     <div className="space-y-1.5">
                       <label className="text-gray-300 font-semibold block">
-                        Webhook Destination URL (Vercel Endpoint)
+                        Webhook Destination URL (SePay / Vercel)
                       </label>
-                      <input
-                        type="text"
-                        readOnly
-                        value="https://<your-vercel-domain>/api/webhook/payment"
-                        className="w-full bg-black/60 border border-purple-500/30 rounded-xl px-3 py-2.5 text-teal-300 font-mono text-[11px]"
-                      />
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={`${webhookOrigin}/api/webhook/payment`}
+                          className="flex-1 bg-black/60 border border-purple-500/30 rounded-xl px-3 py-2.5 text-teal-300 font-mono text-[11px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(`${webhookOrigin}/api/webhook/payment`);
+                            showToast(adminLang === 'vi' ? 'Đã chép link Webhook URL!' : 'Webhook URL copied!');
+                          }}
+                          className="p-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-purple-200 cursor-pointer shrink-0"
+                          title="Copy Webhook URL"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1537,27 +1600,11 @@ export default function AdminDashboardPage() {
                   <div className="pt-2 flex justify-end">
                     <button
                       type="button"
-                      onClick={() => {
-                        const current = getPricingConfig();
-                        const origYearly = bankConfig.monthlyPrice * 12;
-                        const discount = Math.max(0, Math.round(((origYearly - bankConfig.yearlyPrice) / origYearly) * 100));
-                        savePricingConfig({
-                          monthly: {
-                            ...current.monthly,
-                            price: bankConfig.monthlyPrice,
-                            originalPrice: bankConfig.monthlyPrice
-                          },
-                          yearly: {
-                            ...current.yearly,
-                            price: bankConfig.yearlyPrice,
-                            originalPrice: origYearly,
-                            discountPercent: discount
-                          },
-                          lifetime: {
-                            ...current.lifetime,
-                            price: bankConfig.lifetimePrice
-                          }
-                        });
+                      onClick={async () => {
+                        const res = await runAdminAction('save_config', { bankConfig });
+                        if (res?.ok && res?.pricingConfig) {
+                          savePricingConfig(res.pricingConfig);
+                        }
                         showToast(adminLang === 'vi' ? 'Đã lưu cấu hình tài khoản ngân hàng và cập nhật giá bán toàn hệ thống!' : 'Bank settings and system pricing saved successfully!');
                       }}
                       className="px-6 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs shadow-lg transition-all cursor-pointer"
@@ -1576,12 +1623,13 @@ export default function AdminDashboardPage() {
               </h4>
               <p className="text-xs text-gray-400 leading-relaxed max-w-3xl">
                 {adminLang === 'vi'
-                  ? 'Xóa sạch toàn bộ giao dịch, tài khoản giả lập và lượt tương tác telemetry, đưa hệ thống về trạng thái mới toanh 100%.'
-                  : 'Wipe all mock transactions, test subscriptions, and telemetry metrics to start 100% fresh.'}
+                  ? 'Xóa sạch toàn bộ giao dịch, tài khoản giả lập và lượt tương tác telemetry trên Cloud DB & trình duyệt, đưa hệ thống về trạng thái mới toanh 100%.'
+                  : 'Wipe all mock transactions, test subscriptions, and telemetry metrics across Cloud DB to start 100% fresh.'}
               </p>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  await runAdminAction('reset_all');
                   const clean = resetAllSystemTelemetry();
                   setLiveData(clean);
                   setTransactions([]);
@@ -1686,7 +1734,7 @@ export default function AdminDashboardPage() {
 
               <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-[11px] text-purple-200">
                 <strong>{adminLang === 'vi' ? 'Nội dung chuyển khoản mô phỏng:' : 'Simulated Transfer Memo:'}</strong>{' '}
-                <span className="font-mono text-white">{simKey.trim().toUpperCase()} NANG CAP PREMIUM</span>
+                <span className="font-mono text-white">PsyQuizz {simKey.trim().toUpperCase().replace(/^PQ-/, '')} NANG CAP PREMIUM</span>
               </div>
             </div>
 

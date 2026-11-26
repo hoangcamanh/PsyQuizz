@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { 
   BookOpen, 
   Sparkles, 
@@ -17,16 +16,12 @@ import {
   Bookmark, 
   Bot,
   Lock,
-  Crown,
-  QrCode,
-  ShieldCheck,
-  X
+  Crown
 } from 'lucide-react';
 import { AssessmentDefinition } from '@/data/assessments/types';
 import { KNOWLEDGE_BASE, queryAssessmentKnowledge } from '@/data/assessments/knowledgeBase';
 import { useTranslation } from '@/i18n/I18nContext';
 import { useAnonymous } from '@/context/AnonymousContext';
-import { trackLiveEvent } from '@/lib/realtimeAnalytics';
 import PremiumUpgradeModal from './PremiumUpgradeModal';
 
 interface NotebookMessage {
@@ -199,74 +194,10 @@ export function PsyQuizzNotebook({ assessment, resultsSummary }: PsyQuizzNoteboo
     remainingAiQuestions,
     maxFreeAiQuestions,
     useAiQuestion,
-    activatePlus
+    syncUsageFromServer
   } = useAnonymous();
   const isVi = locale === 'vi';
   const isQuotaExhausted = !isPlus && remainingAiQuestions <= 0;
-
-  // Upgrade Modal Payment State
-  const [upgradePlan, setUpgradePlan] = useState<'monthly' | 'yearly'>('monthly');
-  const [copiedPayField, setCopiedPayField] = useState<string | null>(null);
-  const [isVerifyingPay, setIsVerifyingPay] = useState<boolean>(false);
-  const [paySuccessMsg, setPaySuccessMsg] = useState<string | null>(null);
-
-  const planAmount = upgradePlan === 'monthly' ? 99000 : 299000;
-  const transferContent = `PQ ${anonymousKey.replace('PQ-', '')}`;
-
-  // Poll for webhook completion while upgrade modal is open
-  useEffect(() => {
-    if (!showUpgradeModal || isPlus) return;
-    const interval = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/webhook/payment?key=${encodeURIComponent(anonymousKey)}`);
-        const data = await res.json();
-        if (data?.paid) {
-          activatePlus();
-          trackLiveEvent('payment_success', {
-            anonymousKey,
-            amount: planAmount,
-            plan: upgradePlan,
-            gateway: 'VPBank',
-            description: `${transferContent} AUTO WEBHOOK`
-          });
-          setPaySuccessMsg(isVi ? 'Thanh toán thành công! Chào mừng bạn đến với PsyQuizz Plus!' : 'Payment received! Welcome to PsyQuizz Plus!');
-          setTimeout(() => {
-            setShowUpgradeModal(false);
-            setPaySuccessMsg(null);
-          }, 2500);
-        }
-      } catch {
-        // network polling silence
-      }
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [showUpgradeModal, isPlus, anonymousKey, planAmount, upgradePlan, transferContent, isVi, activatePlus]);
-
-  const copyToClipboard = (text: string, field: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedPayField(field);
-    setTimeout(() => setCopiedPayField(null), 2000);
-  };
-
-  const handleManualConfirmPayment = () => {
-    setIsVerifyingPay(true);
-    setTimeout(() => {
-      activatePlus();
-      trackLiveEvent('payment_success', {
-        anonymousKey,
-        amount: planAmount,
-        plan: upgradePlan,
-        gateway: 'VPBank',
-        description: `${transferContent} XAC NHAN CHUYEN KHOAN`
-      });
-      setIsVerifyingPay(false);
-      setPaySuccessMsg(isVi ? 'Đã xác nhận thanh toán! Quyền lợi Plus đã được kích hoạt.' : 'Payment confirmed! Plus benefits activated.');
-      setTimeout(() => {
-        setShowUpgradeModal(false);
-        setPaySuccessMsg(null);
-      }, 2000);
-    }, 1200);
-  };
   
   // Knowledge base reference
   const kb = KNOWLEDGE_BASE[assessment.id] || KNOWLEDGE_BASE['adhd'];
@@ -351,15 +282,26 @@ export function PsyQuizzNotebook({ assessment, resultsSummary }: PsyQuizzNoteboo
           question: text,
           userResultsSummary: resultsSummary || assessment.subtitle,
           history: messages.slice(-4),
-          locale
+          locale,
+          anonymousKey
         })
       });
+
+      if (res.status === 402) {
+        syncUsageFromServer(0, false);
+        setShowUpgradeModal(true);
+        return;
+      }
 
       if (!res.ok) {
         throw new Error('Failed to fetch response');
       }
 
       const data = await res.json();
+      if (data.remaining !== undefined || typeof data.isPlus === 'boolean') {
+        syncUsageFromServer(data.remaining ?? null, data.isPlus);
+      }
+
       const assistantMessage: NotebookMessage = {
         id: `assistant-${Date.now()}`,
         sender: 'assistant',
@@ -643,10 +585,10 @@ export function PsyQuizzNotebook({ assessment, resultsSummary }: PsyQuizzNoteboo
                   <button
                     type="button"
                     onClick={() => setShowUpgradeModal(true)}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-pink-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-bold text-xs shadow-md transition-all shrink-0 active:scale-95 flex items-center justify-center gap-2"
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-pink-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-bold text-xs shadow-md transition-all shrink-0 active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Crown className="w-3.5 h-3.5" />
-                    <span>{isVi ? 'Mở khóa Plus (59k/tháng)' : 'Unlock Plus (59k/mo)'}</span>
+                    <span>{isVi ? 'Mở khóa PsyQuizz Plus' : 'Unlock PsyQuizz Plus'}</span>
                   </button>
                 </div>
               ) : (
@@ -826,13 +768,5 @@ export function PsyQuizzNotebook({ assessment, resultsSummary }: PsyQuizzNoteboo
         onClose={() => setShowUpgradeModal(false)} 
       />
     </div>
-  );
-}
-
-function QrColorIcon() {
-  return (
-    <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
-    </svg>
   );
 }

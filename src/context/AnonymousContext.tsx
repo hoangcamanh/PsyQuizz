@@ -1,14 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { trackLiveEvent } from '@/lib/realtimeAnalytics';
-
-interface AccountRecord {
-  username: string;
-  passwordHash: string;
-  key: string;
-  createdAt: string;
-}
 
 interface AnonymousContextType {
   anonymousKey: string;
@@ -18,24 +11,25 @@ interface AnonymousContextType {
   accountInfo: { username: string } | null;
   isAdminUser: boolean;
   useAiQuestion: () => boolean;
-  restoreKey: (key: string) => boolean;
-  activatePlus: () => void;
+  syncUsageFromServer: (remaining: number | null, serverIsPlus?: boolean) => void;
+  verifyEntitlement: (keyOverride?: string) => Promise<boolean>;
+  restoreKey: (key: string) => Promise<boolean>;
   exportKeyText: () => void;
   resetQuotaForTesting: () => void;
-  bindAccount: (username: string, password: string) => { success: boolean; message: string };
-  loginWithAccount: (username: string, password: string) => { success: boolean; message: string; isAdmin?: boolean };
+  bindAccount: (username: string, password: string) => Promise<{ success: boolean; message: string }>;
+  loginWithAccount: (username: string, password: string) => Promise<{ success: boolean; message: string; isAdmin?: boolean }>;
   logoutAdmin: () => void;
   logoutAccount: () => void;
-  unlinkAccount: () => void;
+  unlinkAccount: () => Promise<void>;
 }
 
 const AnonymousContext = createContext<AnonymousContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'psyquizz_anonymous_key';
-const PLUS_KEY_PREFIX = 'psyquizz_plus_status_';
 const AI_USAGE_PREFIX = 'psyquizz_ai_usage_';
-const ACCOUNTS_STORAGE_KEY = 'psyquizz_accounts_registry';
 const KEY_TO_ACCOUNT_PREFIX = 'psyquizz_key_account_';
+const ADMIN_SESSION_KEY = 'psyquizz_admin_session';
+const ADMIN_TOKEN_KEY = 'psyquizz_admin_token';
 const MAX_FREE_AI_QUESTIONS = 3;
 
 // Generate a memorable, crypto-random Anonymous Key like PQ-88A7-91C2
@@ -58,12 +52,49 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
   const [isAdminUser, setIsAdminUser] = useState<boolean>(false);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
 
+  /**
+   * Authoritatively verifies Plus entitlement & free quota with the server / Cloud DB.
+   * Never relies on client-side localStorage to grant Plus access.
+   */
+  const verifyEntitlement = useCallback(async (keyOverride?: string): Promise<boolean> => {
+    const targetKey = (keyOverride || anonymousKey || '').trim().toUpperCase();
+    if (!targetKey || targetKey === 'PQ-LOADING') return false;
+
+    try {
+      const res = await fetch(`/api/webhook/payment?key=${encodeURIComponent(targetKey)}`, {
+        cache: 'no-store'
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+
+      const paid = Boolean(data?.paid);
+      setIsPlus(paid);
+
+      if (typeof data?.aiQuestionsUsed === 'number') {
+        const serverUsed = Math.max(0, data.aiQuestionsUsed);
+        setAiQuestionsUsed((prev) => {
+          const merged = Math.max(prev, serverUsed);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(`${AI_USAGE_PREFIX}${targetKey}`, String(merged));
+          }
+          return merged;
+        });
+      }
+      return paid;
+    } catch {
+      return false;
+    }
+  }, [anonymousKey]);
+
   // Initialize or restore Anonymous Key on load
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     // Check admin session
-    if (sessionStorage.getItem('psyquizz_admin_session') === 'authenticated') {
+    if (
+      sessionStorage.getItem(ADMIN_SESSION_KEY) === 'authenticated' &&
+      sessionStorage.getItem(ADMIN_TOKEN_KEY)
+    ) {
       setIsAdminUser(true);
     }
 
@@ -76,12 +107,10 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
       currentKey = urlKey.trim().toUpperCase();
       localStorage.setItem(STORAGE_KEY, currentKey);
     } else {
-      // 2. Read from local storage
       const savedKey = localStorage.getItem(STORAGE_KEY);
       if (savedKey) {
         currentKey = savedKey;
       } else {
-        // 3. Auto-generate new Anonymous Key on first visit
         currentKey = generateAnonymousKey();
         localStorage.setItem(STORAGE_KEY, currentKey);
       }
@@ -89,31 +118,25 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
 
     setAnonymousKey(currentKey);
 
-    // Read Plus status & AI usage for this specific key
-    const savedPlus = localStorage.getItem(`${PLUS_KEY_PREFIX}${currentKey}`) === 'true';
-    setIsPlus(savedPlus);
-
     const savedUsage = parseInt(localStorage.getItem(`${AI_USAGE_PREFIX}${currentKey}`) || '0', 10);
-    setAiQuestionsUsed(isNaN(savedUsage) ? 0 : savedUsage);
+    setAiQuestionsUsed(Number.isNaN(savedUsage) ? 0 : savedUsage);
 
-    // Check if an account is bound to this key
     const linkedUser = localStorage.getItem(`${KEY_TO_ACCOUNT_PREFIX}${currentKey}`);
-    if (linkedUser) {
-      setAccountInfo({ username: linkedUser });
-    } else {
-      setAccountInfo(null);
-    }
+    setAccountInfo(linkedUser ? { username: linkedUser } : null);
 
     setIsLoaded(true);
-  }, []);
 
-  // Use 1 AI question turn
+    // Strictly verify Plus entitlement against Cloud DB on startup
+    verifyEntitlement(currentKey);
+  }, [verifyEntitlement]);
+
+  // Optimistic local turn tracking (also enforced authoritatively on server in /api/notebook)
   const useAiQuestion = (): boolean => {
     trackLiveEvent('ai_question');
-    if (isPlus) return true; // Unlimited for Plus
+    if (isPlus) return true;
 
     if (aiQuestionsUsed >= MAX_FREE_AI_QUESTIONS) {
-      return false; // Quota exceeded
+      return false;
     }
 
     const nextUsage = aiQuestionsUsed + 1;
@@ -124,9 +147,27 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
+  const syncUsageFromServer = (remaining: number | null, serverIsPlus?: boolean) => {
+    if (typeof serverIsPlus === 'boolean') {
+      setIsPlus(serverIsPlus);
+    }
+    if (remaining !== null && typeof remaining === 'number') {
+      const used = Math.max(0, MAX_FREE_AI_QUESTIONS - remaining);
+      setAiQuestionsUsed(used);
+      if (typeof window !== 'undefined' && anonymousKey) {
+        localStorage.setItem(`${AI_USAGE_PREFIX}${anonymousKey}`, String(used));
+      }
+    }
+  };
+
   // Restore key from another device or backup
-  const restoreKey = (keyToRestore: string): boolean => {
-    const cleanKey = keyToRestore.trim().toUpperCase();
+  const restoreKey = async (keyToRestore: string): Promise<boolean> => {
+    let cleanKey = keyToRestore.trim().toUpperCase();
+    const psyPrefixMatch = cleanKey.match(/^PSYQUIZZ[-_\s]+([A-Z0-9]{4})[-_\s]?([A-Z0-9]{4})$/);
+    if (psyPrefixMatch) {
+      cleanKey = `PQ-${psyPrefixMatch[1]}-${psyPrefixMatch[2]}`;
+    }
+
     if (!cleanKey.startsWith('PQ-') || cleanKey.length < 8) {
       return false;
     }
@@ -135,26 +176,22 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, cleanKey);
 
-      // Refresh Plus status and AI usage for this restored key
-      const savedPlus = localStorage.getItem(`${PLUS_KEY_PREFIX}${cleanKey}`) === 'true';
-      setIsPlus(savedPlus);
-
       const savedUsage = parseInt(localStorage.getItem(`${AI_USAGE_PREFIX}${cleanKey}`) || '0', 10);
-      setAiQuestionsUsed(isNaN(savedUsage) ? 0 : savedUsage);
+      setAiQuestionsUsed(Number.isNaN(savedUsage) ? 0 : savedUsage);
 
-      // Check linked account
       const linkedUser = localStorage.getItem(`${KEY_TO_ACCOUNT_PREFIX}${cleanKey}`);
-      if (linkedUser) {
-        setAccountInfo({ username: linkedUser });
-      } else {
-        setAccountInfo(null);
-      }
+      setAccountInfo(linkedUser ? { username: linkedUser } : null);
     }
+
+    await verifyEntitlement(cleanKey);
     return true;
   };
 
-  // Bind username and password to this anonymous key
-  const bindAccount = (username: string, password: string): { success: boolean; message: string } => {
+  // Bind username and password to this anonymous key in Cloud DB
+  const bindAccount = async (
+    username: string,
+    password: string
+  ): Promise<{ success: boolean; message: string }> => {
     const cleanUser = username.trim().toLowerCase();
     if (cleanUser.length < 3) {
       return { success: false, message: 'Tên đăng nhập phải có ít nhất 3 ký tự.' };
@@ -166,73 +203,101 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
       return { success: false, message: 'Mật khẩu phải có ít nhất 6 ký tự.' };
     }
 
-    if (typeof window === 'undefined') {
-      return { success: false, message: 'Lỗi môi trường duyệt web.' };
+    try {
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bind',
+          username: cleanUser,
+          password,
+          anonymousKey
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        return { success: false, message: data?.message || 'Không thể liên kết tài khoản.' };
+      }
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(`${KEY_TO_ACCOUNT_PREFIX}${anonymousKey}`, cleanUser);
+      }
+      setAccountInfo({ username: cleanUser });
+      return { success: true, message: data.message };
+    } catch {
+      return { success: false, message: 'Lỗi kết nối máy chủ.' };
     }
-
-    const registryRaw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-    const registry: Record<string, AccountRecord> = registryRaw ? JSON.parse(registryRaw) : {};
-
-    // Check if this username is already registered to a DIFFERENT key
-    if (registry[cleanUser] && registry[cleanUser].key !== anonymousKey) {
-      return { success: false, message: 'Tên đăng nhập này đã được sử dụng. Vui lòng chọn tên khác.' };
-    }
-
-    // Save account
-    registry[cleanUser] = {
-      username: cleanUser,
-      passwordHash: password,
-      key: anonymousKey,
-      createdAt: new Date().toISOString()
-    };
-
-    localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(registry));
-    localStorage.setItem(`${KEY_TO_ACCOUNT_PREFIX}${anonymousKey}`, cleanUser);
-    setAccountInfo({ username: cleanUser });
-
-    return { success: true, message: `Đã liên kết tài khoản @${cleanUser} vào mã ${anonymousKey} thành công!` };
   };
 
-  // Login with username and password to restore the linked key (or admin login)
-  const loginWithAccount = (username: string, password: string): { success: boolean; message: string; isAdmin?: boolean } => {
+  // Login with username and password (Cloud DB for users, Server PIN check for Admin)
+  const loginWithAccount = async (
+    username: string,
+    password: string
+  ): Promise<{ success: boolean; message: string; isAdmin?: boolean }> => {
     const cleanUser = username.trim().toLowerCase();
     if (!cleanUser || !password) {
       return { success: false, message: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.' };
     }
 
-    if (typeof window === 'undefined') {
-      return { success: false, message: 'Lỗi môi trường duyệt web.' };
+    try {
+      if (cleanUser === 'admin') {
+        const res = await fetch('/api/admin/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: password })
+        });
+        const data = await res.json();
+        if (res.ok && data?.authenticated && data?.token) {
+          if (typeof window !== 'undefined') {
+            sessionStorage.setItem(ADMIN_SESSION_KEY, 'authenticated');
+            sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+          }
+          setIsAdminUser(true);
+          return {
+            success: true,
+            message: 'Đăng nhập Quản trị viên thành công! Đang chuyển đến Admin Dashboard...',
+            isAdmin: true
+          };
+        }
+        return { success: false, message: data?.error || 'Mật mã quản trị không chính xác.' };
+      }
+
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          username: cleanUser,
+          password
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.anonymousKey) {
+        return { success: false, message: data?.message || 'Tên đăng nhập hoặc mật khẩu không chính xác.' };
+      }
+
+      const restoredKey = String(data.anonymousKey).toUpperCase();
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, restoredKey);
+        localStorage.setItem(`${KEY_TO_ACCOUNT_PREFIX}${restoredKey}`, cleanUser);
+      }
+      setAnonymousKey(restoredKey);
+      setAccountInfo({ username: cleanUser });
+      setIsPlus(Boolean(data.isPlus));
+      if (typeof data.aiQuestionsUsed === 'number') {
+        setAiQuestionsUsed(data.aiQuestionsUsed);
+      }
+
+      return { success: true, message: data.message };
+    } catch {
+      return { success: false, message: 'Lỗi kết nối máy chủ.' };
     }
-
-    // Special check for ADMIN account
-    if (cleanUser === 'admin' && (password === 'admin123' || password === 'psyadmin2026' || password === 'psyquizz')) {
-      sessionStorage.setItem('psyquizz_admin_session', 'authenticated');
-      setIsAdminUser(true);
-      return {
-        success: true,
-        message: 'Đăng nhập Quản trị viên thành công! Đang chuyển đến Admin Dashboard...',
-        isAdmin: true
-      };
-    }
-
-    const registryRaw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-    const registry: Record<string, AccountRecord> = registryRaw ? JSON.parse(registryRaw) : {};
-
-    const account = registry[cleanUser];
-    if (!account || account.passwordHash !== password) {
-      return { success: false, message: 'Tên đăng nhập hoặc mật khẩu không chính xác.' };
-    }
-
-    // Restore key
-    restoreKey(account.key);
-    setAccountInfo({ username: account.username });
-
-    return { success: true, message: `Đăng nhập thành công! Đã đồng bộ mã ${account.key}.` };
   };
 
   const logoutAdmin = () => {
     if (typeof window !== 'undefined') {
-      sessionStorage.removeItem('psyquizz_admin_session');
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
       setIsAdminUser(false);
     }
   };
@@ -240,7 +305,8 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
   const logoutAccount = () => {
     setAccountInfo(null);
     if (typeof window !== 'undefined') {
-      sessionStorage.removeItem('psyquizz_admin_session');
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
       setIsAdminUser(false);
       const newKey = generateAnonymousKey();
       localStorage.setItem(STORAGE_KEY, newKey);
@@ -250,35 +316,36 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Unlink account
-  const unlinkAccount = () => {
+  // Unlink account from Cloud DB & browser
+  const unlinkAccount = async () => {
     if (typeof window === 'undefined' || !accountInfo) return;
     const cleanUser = accountInfo.username.trim().toLowerCase();
-    const registryRaw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-    if (registryRaw) {
-      const registry: Record<string, AccountRecord> = JSON.parse(registryRaw);
-      delete registry[cleanUser];
-      localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(registry));
+    try {
+      await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'unlink',
+          username: cleanUser,
+          anonymousKey
+        })
+      });
+    } catch {
+      // silent
     }
     localStorage.removeItem(`${KEY_TO_ACCOUNT_PREFIX}${anonymousKey}`);
     setAccountInfo(null);
   };
 
-  // Activate Plus (used after VietQR payment confirmation)
-  const activatePlus = () => {
-    setIsPlus(true);
-    if (typeof window !== 'undefined' && anonymousKey) {
-      localStorage.setItem(`${PLUS_KEY_PREFIX}${anonymousKey}`, 'true');
-    }
-  };
-
   // Export Key as a downloadable text backup file
   const exportKeyText = () => {
     if (typeof window === 'undefined' || !anonymousKey) return;
+    const transferCode = `PsyQuizz ${anonymousKey.replace(/^PQ-/, '')}`;
     const content = `=====================================================
 PSYQUIZZ ANONYMOUS PRIVATE IDENTITY KEY
 =====================================================
 Your Secret Anonymous Key: ${anonymousKey}
+Bank Transfer Memo Syntax: ${transferCode}
 Linked Account: ${accountInfo?.username ? `@${accountInfo.username}` : 'None (Pure Anonymous)'}
 Created on: ${new Date().toLocaleString()}
 Status: ${isPlus ? 'PsyQuizz Plus (Active)' : 'Free Tier'}
@@ -304,7 +371,7 @@ KEEP THIS KEY SAFE. This key is your cryptographic identity on PsyQuizz.
     URL.revokeObjectURL(url);
   };
 
-  // Reset Quota (for development/testing)
+  // Reset local quota cache (only used for dev testing)
   const resetQuotaForTesting = () => {
     setAiQuestionsUsed(0);
     if (typeof window !== 'undefined' && anonymousKey) {
@@ -326,8 +393,9 @@ KEEP THIS KEY SAFE. This key is your cryptographic identity on PsyQuizz.
         accountInfo,
         isAdminUser,
         useAiQuestion,
+        syncUsageFromServer,
+        verifyEntitlement,
         restoreKey,
-        activatePlus,
         exportKeyText,
         resetQuotaForTesting,
         bindAccount,

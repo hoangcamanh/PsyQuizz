@@ -108,12 +108,15 @@ export function trackLiveEvent(
   if (typeof window === 'undefined') return;
   const data = getLiveAnalytics();
 
+  let isUniqueVisitor = false;
+
   switch (eventType) {
     case 'pageview': {
       data.pageviews += 1;
       const hasVisited = sessionStorage.getItem('psyquizz_visited_session');
       if (!hasVisited) {
         data.uniqueVisitors += 1;
+        isUniqueVisitor = true;
         sessionStorage.setItem('psyquizz_visited_session', 'true');
       }
       break;
@@ -181,6 +184,24 @@ export function trackLiveEvent(
   }
 
   saveLiveAnalytics(data);
+
+  // Sync telemetry events to Cloud DB for cross-device Admin Analytics
+  if (
+    eventType === 'pageview' ||
+    eventType === 'test_complete' ||
+    eventType === 'affiliate_click'
+  ) {
+    fetch('/api/analytics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eventType,
+        payload: eventType === 'pageview' ? { isUniqueVisitor } : payload
+      })
+    }).catch(() => {
+      // Non-blocking background telemetry
+    });
+  }
 }
 
 // Reset live analytics (for admin to start fresh)

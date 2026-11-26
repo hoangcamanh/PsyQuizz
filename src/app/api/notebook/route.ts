@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { KNOWLEDGE_BASE, queryAssessmentKnowledge } from '@/data/assessments/knowledgeBase';
+import {
+  getAiUsage,
+  getEntitlement,
+  incrementAiUsage,
+  isEntitlementActive,
+  recordTelemetryEvent
+} from '@/lib/cloudStore';
+
+const MAX_FREE_AI_TURNS = 3;
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { assessmentId, question, userResultsSummary, history, locale } = body;
+    const { assessmentId, question, userResultsSummary, history, locale, anonymousKey } = body;
 
     if (!assessmentId || !question) {
       return NextResponse.json(
@@ -12,6 +21,34 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Determine key for server-side quota & Plus entitlement verification
+    const rawKey = typeof anonymousKey === 'string' ? anonymousKey.trim().toUpperCase() : '';
+    const clientIp = (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+    const effectiveKey =
+      rawKey && rawKey !== 'PQ-LOADING' ? rawKey : `ANON-IP-${clientIp}`;
+
+    const entitlement =
+      rawKey && rawKey !== 'PQ-LOADING' ? await getEntitlement(effectiveKey) : null;
+    const isPlus = isEntitlementActive(entitlement);
+
+    if (!isPlus) {
+      const currentUsage = await getAiUsage(effectiveKey);
+      if (currentUsage >= MAX_FREE_AI_TURNS) {
+        return NextResponse.json(
+          {
+            error: 'QUOTA_EXCEEDED',
+            remaining: 0,
+            isPlus: false
+          },
+          { status: 402 }
+        );
+      }
+    }
+
+    const updatedUsage = await incrementAiUsage(effectiveKey);
+    await recordTelemetryEvent('ai_question');
+    const remaining = isPlus ? null : Math.max(0, MAX_FREE_AI_TURNS - updatedUsage);
 
     const kb = KNOWLEDGE_BASE[assessmentId];
     const apiKey = process.env.GEMINI_API_KEY;
@@ -79,7 +116,9 @@ ${langDirective}
               answer: generatedText,
               source: kb?.canonicalSource || 'PsyQuizz Research Library',
               citation: kb?.academicCitation || 'Curated Peer-Reviewed Literature',
-              isAiGenerated: true
+              isAiGenerated: true,
+              remaining,
+              isPlus
             });
           }
         }
@@ -95,7 +134,9 @@ ${langDirective}
       answer: result.answer,
       source: result.source,
       citation: result.citation,
-      isAiGenerated: false
+      isAiGenerated: false,
+      remaining,
+      isPlus
     });
   } catch (error) {
     console.error('Error in /api/notebook:', error);

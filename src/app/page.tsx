@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import PurposeSection from '@/components/PurposeSection';
@@ -12,9 +12,14 @@ import FloatingWidgets from '@/components/FloatingWidgets';
 import Footer from '@/components/Footer';
 import { getLocalizedAssessments, AssessmentData } from '@/config/assessments';
 import { useTranslation } from '@/i18n/I18nContext';
+import { trackLiveEvent } from '@/lib/realtimeAnalytics';
 
 export default function HomePage() {
   const { locale } = useTranslation();
+
+  useEffect(() => {
+    trackLiveEvent('pageview');
+  }, []);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
   const [selectedAssessmentId, setSelectedAssessmentId] = useState<string | null>(null);

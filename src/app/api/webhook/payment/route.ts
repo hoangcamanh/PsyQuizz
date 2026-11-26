@@ -1,85 +1,177 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  extractAnonymousKeyFromMemo,
+  getCloudConfig,
+  getEntitlement,
+  isEntitlementActive,
+  getAiUsage,
+  isCloudDbConfigured,
+  isDuplicateSepayWebhook,
+  markSepayWebhookProcessed,
+  recordBankTransaction,
+  activateKeySubscription
+} from '@/lib/cloudStore';
+import { verifySePayWebhookAuth } from '@/lib/serverAuth';
+import { BankTransaction } from '@/lib/adminData';
 
-// In-memory store of recently matched keys for real-time polling during user session
-const paidKeysStore = new Map<string, { plan: string; timestamp: number }>();
+export const dynamic = 'force-dynamic';
 
+/**
+ * Authoritative polling endpoint for verifying Plus entitlement & free AI quota.
+ */
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const key = searchParams.get('key');
+
   if (!key) {
     return NextResponse.json({ error: 'Missing key parameter' }, { status: 400 });
   }
 
   const normalized = key.toUpperCase().trim();
-  const payment = paidKeysStore.get(normalized);
-  if (payment) {
-    return NextResponse.json({ paid: true, plan: payment.plan });
-  }
-  return NextResponse.json({ paid: false });
+  const [entitlement, aiQuestionsUsed] = await Promise.all([
+    getEntitlement(normalized),
+    getAiUsage(normalized)
+  ]);
+
+  const paid = isEntitlementActive(entitlement);
+
+  return NextResponse.json(
+    {
+      paid,
+      plan: paid ? entitlement?.plan : null,
+      expiresAt: paid ? entitlement?.expiresAt : null,
+      status: entitlement?.status || null,
+      aiQuestionsUsed,
+      cloudConfigured: isCloudDbConfigured()
+    },
+    {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate'
+      }
+    }
+  );
 }
 
 /**
- * Webhook endpoint for automated bank transfer reconciliation (VietQR / SePAY / Casso / PayOS)
+ * Automated bank transfer reconciliation Webhook (SePay / VietQR).
+ * Responds HTTP 200 {"success": true} as required by SePay.
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { amount, description, transactionId, gateway, accountNumber } = body;
-
-    if (!amount || !description) {
+    // 1. Verify SePay API Key Authorization
+    const authCheck = verifySePayWebhookAuth(req);
+    if (!authCheck.ok) {
       return NextResponse.json(
-        { error: 'Missing required payment fields (amount, description)' },
+        { success: false, error: authCheck.error },
+        { status: authCheck.status }
+      );
+    }
+
+    const body = await req.json();
+
+    // 2. Ignore outgoing transfers (SePay sends transferType: "in" | "out")
+    if (body.transferType && String(body.transferType).toLowerCase() !== 'in') {
+      return NextResponse.json({
+        success: true,
+        ignored: true,
+        message: 'Ignored non-incoming bank transaction'
+      });
+    }
+
+    const rawAmount = Number(body.transferAmount ?? body.amount ?? 0);
+    const combinedMemo = [body.code, body.content, body.description]
+      .filter((v) => typeof v === 'string' && v.trim().length > 0)
+      .join(' | ')
+      .trim();
+
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || !combinedMemo) {
+      return NextResponse.json(
+        { success: false, error: 'Missing required payment fields (transferAmount/amount, content/description)' },
         { status: 400 }
       );
     }
 
-    // Extract Anonymous Key matching format: PQ-XXXX-XXXX or PQXXXX
-    const keyMatch = description.match(/PQ[-_ ]?([A-Z0-9]{3,6})[-_ ]?([A-Z0-9]{3,6})?/i);
-    let matchedKey: string | null = null;
+    // 3. Idempotency / Deduplication for SePay retries
+    const sepayId = body.id !== undefined && body.id !== null ? String(body.id) : '';
+    const referenceCode = String(
+      body.referenceCode ||
+        body.transactionId ||
+        (sepayId ? `SEPAY-${sepayId}` : `REF${Date.now()}`)
+    );
+    const dedupKey = sepayId ? `sepay_${sepayId}` : body.referenceCode ? `ref_${referenceCode}` : '';
 
-    if (keyMatch) {
-      if (keyMatch[2]) {
-        matchedKey = `PQ-${keyMatch[1].toUpperCase()}-${keyMatch[2].toUpperCase()}`;
-      } else {
-        matchedKey = `PQ-${keyMatch[1].toUpperCase()}`;
-      }
+    if (dedupKey && (await isDuplicateSepayWebhook(dedupKey))) {
+      return NextResponse.json({
+        success: true,
+        duplicate: true,
+        message: 'Transaction already processed'
+      });
     }
 
-    // Determine purchased plan based on transfer amount
+    // 4. Load live pricing & bank config from Cloud DB
+    const { bankConfig, pricingConfig } = await getCloudConfig();
+
+    // 5. Extract Anonymous Key ("PsyQuizz XXXX-YYYY" or legacy "PQ XXXX-YYYY")
+    const matchedKey = extractAnonymousKeyFromMemo(combinedMemo);
+
+    // 6. Determine purchased plan & verify minimum transfer amount
     let plan: 'monthly' | 'yearly' | 'lifetime' = 'monthly';
-    if (amount >= 699000) {
+    if (rawAmount >= pricingConfig.lifetime.price) {
       plan = 'lifetime';
-    } else if (amount >= 299000) {
+    } else if (rawAmount >= pricingConfig.yearly.price) {
       plan = 'yearly';
+    } else if (rawAmount >= pricingConfig.monthly.price) {
+      plan = 'monthly';
     }
 
-    if (matchedKey) {
-      paidKeysStore.set(matchedKey, { plan, timestamp: Date.now() });
-    }
+    const hasSufficientAmount = rawAmount >= pricingConfig.monthly.price;
+    const isMatched = Boolean(matchedKey && hasSufficientAmount);
 
-    const transactionRecord = {
-      id: `TXN-${Date.now().toString().slice(-4)}`,
-      gateway: gateway || 'VPBank',
-      accountNumber: accountNumber || '39112082003',
-      amount: Number(amount),
-      description: String(description),
+    const displayMemo = String(body.content || body.description || combinedMemo);
+    const transactionRecord: BankTransaction = {
+      id: `TXN-${Date.now().toString().slice(-5)}`,
+      gateway: String(body.gateway || bankConfig.bankCode || 'VPBank'),
+      accountNumber: String(body.accountNumber || bankConfig.accountNumber || '39112082003'),
+      amount: rawAmount,
+      description: displayMemo,
       anonymousKey: matchedKey || 'UNKNOWN',
       plan,
-      status: matchedKey ? 'matched' : 'manual_review',
-      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
-      transactionRef: transactionId || `REF${Date.now()}`
+      status: isMatched ? 'matched' : 'manual_review',
+      timestamp: String(body.transactionDate || new Date().toISOString().replace('T', ' ').substring(0, 19)),
+      transactionRef: referenceCode
     };
+
+    // 7. Persist transaction & Plus entitlement to Cloud DB
+    await recordBankTransaction(transactionRecord);
+
+    if (isMatched && matchedKey) {
+      await activateKeySubscription({
+        anonymousKey: matchedKey,
+        plan,
+        amountPaid: rawAmount,
+        paymentMethod: 'vietqr',
+        transactionRef: referenceCode
+      });
+    }
+
+    if (dedupKey) {
+      await markSepayWebhookProcessed(dedupKey);
+    }
 
     return NextResponse.json({
       success: true,
-      message: matchedKey 
+      matched: isMatched,
+      message: isMatched
         ? `Tự động kích hoạt thành công gói ${plan} cho khóa ${matchedKey}`
-        : 'Giao dịch đã nhận nhưng cần đối soát thủ công do thiếu hoặc sai cú pháp khóa PQ',
+        : !matchedKey
+        ? 'Giao dịch đã lưu vào Admin nhưng cần đối soát tay do thiếu hoặc sai cú pháp PsyQuizz [Mã]'
+        : 'Giao dịch đã lưu vào Admin nhưng cần đối soát tay do số tiền chưa đạt mức gói tối thiểu',
       transaction: transactionRecord
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const errMsg = error instanceof Error ? error.message : 'Internal Server Error';
     return NextResponse.json(
-      { error: error?.message || 'Internal Server Error' },
+      { success: false, error: errMsg },
       { status: 500 }
     );
   }

@@ -96,11 +96,11 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
     }
   };
 
-  const handleRestore = (e: React.FormEvent) => {
+  const handleRestore = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!restoreInput.trim()) return;
 
-    const ok = restoreKey(restoreInput);
+    const ok = await restoreKey(restoreInput);
     if (ok) {
       setRestoreMessage({
         type: 'success',
@@ -116,7 +116,7 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
     }
   };
 
-  const handleBindAccount = (e: React.FormEvent) => {
+  const handleBindAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (regPassword !== regPasswordConfirm) {
       setRegMessage({
@@ -126,7 +126,7 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
       return;
     }
 
-    const res = bindAccount(regUsername, regPassword);
+    const res = await bindAccount(regUsername, regPassword);
     setRegMessage({
       type: res.success ? 'success' : 'error',
       text: res.message
@@ -140,9 +140,9 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
     }
   };
 
-  const handleLoginAccount = (e: React.FormEvent) => {
+  const handleLoginAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = loginWithAccount(loginUsername, loginPassword);
+    const res = await loginWithAccount(loginUsername, loginPassword);
     setLoginMessage({
       type: res.success ? 'success' : 'error',
       text: res.message

@@ -2,30 +2,38 @@
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  Crown, 
-  Check, 
-  ShieldCheck, 
-  X, 
-  Copy,
-  QrCode
-} from 'lucide-react';
+import { Check, X, Copy } from 'lucide-react';
 import { useAnonymous } from '@/context/AnonymousContext';
 import { useTranslation } from '@/i18n/I18nContext';
-import { trackLiveEvent } from '@/lib/realtimeAnalytics';
-import { getPricingConfig, SystemPricingConfig } from '@/config/pricing';
+import { getPricingConfig, savePricingConfig, SystemPricingConfig } from '@/config/pricing';
+import { INITIAL_BANK_CONFIG } from '@/lib/adminData';
 
 interface PremiumUpgradeModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const BANK_BIN_MAP: Record<string, string> = {
+  VPBank: '970432',
+  MB: '970422',
+  MBBank: '970422',
+  VCB: '970436',
+  Vietcombank: '970436',
+  TCB: '970407',
+  Techcombank: '970407'
+};
+
 export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeModalProps) {
-  const { anonymousKey, isPlus, activatePlus } = useAnonymous();
+  const { anonymousKey, isPlus, verifyEntitlement } = useAnonymous();
   const { locale } = useTranslation();
   const isVi = locale === 'vi';
 
   const [pricingConfig, setPricingConfig] = useState<SystemPricingConfig>(() => getPricingConfig());
+  const [bankInfo, setBankInfo] = useState({
+    bankCode: INITIAL_BANK_CONFIG.bankCode,
+    accountNumber: INITIAL_BANK_CONFIG.accountNumber,
+    accountHolder: INITIAL_BANK_CONFIG.accountHolder
+  });
   const [upgradePlan, setUpgradePlan] = useState<'monthly' | 'yearly'>('monthly');
   const [copiedPayField, setCopiedPayField] = useState<string | null>(null);
   const [paySuccessMsg, setPaySuccessMsg] = useState<string | null>(null);
@@ -34,30 +42,49 @@ export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeM
   useEffect(() => {
     setMounted(true);
     setPricingConfig(getPricingConfig());
+
+    if (!isOpen) return;
+
+    // Fetch live pricing & receiver bank config from Cloud DB
+    fetch('/api/config', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.pricingConfig) {
+          setPricingConfig(data.pricingConfig);
+          savePricingConfig(data.pricingConfig);
+        }
+        if (data?.bankConfig) {
+          setBankInfo({
+            bankCode: data.bankConfig.bankCode || INITIAL_BANK_CONFIG.bankCode,
+            accountNumber: data.bankConfig.accountNumber || INITIAL_BANK_CONFIG.accountNumber,
+            accountHolder: data.bankConfig.accountHolder || INITIAL_BANK_CONFIG.accountHolder
+          });
+        }
+      })
+      .catch(() => {
+        // fallback to cached pricing config
+      });
   }, [isOpen]);
 
   const planAmount = upgradePlan === 'monthly' ? pricingConfig.monthly.price : pricingConfig.yearly.price;
-  const transferContent = `PQ ${anonymousKey.replace('PQ-', '')}`;
+  const sessionSuffix =
+    anonymousKey && anonymousKey !== 'PQ-LOADING'
+      ? anonymousKey.replace(/^PQ-/, '')
+      : '';
+  const transferContent = sessionSuffix ? `PsyQuizz ${sessionSuffix}` : 'PsyQuizz';
+  const bankBin = BANK_BIN_MAP[bankInfo.bankCode] || '970432';
 
-  // Poll for webhook completion while upgrade modal is open
+  // Radar polling for real-time webhook or admin-verified activation
   useEffect(() => {
-    if (!isOpen || isPlus) return;
-    const interval = setInterval(async () => {
+    if (!isOpen || isPlus || !anonymousKey || anonymousKey === 'PQ-LOADING') return;
+
+    const checkStatus = async () => {
       try {
-        const res = await fetch(`/api/webhook/payment?key=${encodeURIComponent(anonymousKey)}`);
-        const data = await res.json();
-        if (data?.paid) {
-          activatePlus();
-          trackLiveEvent('payment_success', {
-            anonymousKey,
-            amount: planAmount,
-            plan: upgradePlan,
-            gateway: 'VPBank',
-            description: `${transferContent} AUTO WEBHOOK`
-          });
+        const verified = await verifyEntitlement(anonymousKey);
+        if (verified) {
           setPaySuccessMsg(
-            isVi 
-              ? 'Thanh toán thành công! Chào mừng bạn đến với PsyQuizz Plus!' 
+            isVi
+              ? 'Thanh toán thành công! Chào mừng bạn đến với PsyQuizz Plus!'
               : 'Payment received! Welcome to PsyQuizz Plus!'
           );
           setTimeout(() => {
@@ -66,11 +93,13 @@ export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeM
           }, 2500);
         }
       } catch {
-        // network polling silence
+        // silent polling
       }
-    }, 3000);
+    };
+
+    const interval = setInterval(checkStatus, 3000);
     return () => clearInterval(interval);
-  }, [isOpen, isPlus, anonymousKey, planAmount, upgradePlan, transferContent, isVi, activatePlus, onClose]);
+  }, [isOpen, isPlus, anonymousKey, isVi, verifyEntitlement, onClose]);
 
   const copyToClipboard = (text: string, field: string) => {
     navigator.clipboard.writeText(text);
@@ -87,14 +116,14 @@ export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeM
       onClick={onClose}
       className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
     >
-      <div 
+      <div
         onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-xl my-auto rounded-3xl bg-gradient-to-b from-[#180e33] to-[#0c0618] border border-purple-500/40 p-6 sm:p-8 text-white shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto [scrollbar-width:thin]"
       >
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+          className="absolute top-5 right-5 p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           aria-label="Close"
         >
           <X className="w-5 h-5" />
@@ -165,15 +194,17 @@ export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeM
           </button>
         </div>
 
-        {/* Real VPBank QR Code & Bank Transfer Details */}
+        {/* Dynamic Auto-fill VietQR Code & Bank Transfer Details */}
         <div className="p-4 sm:p-5 rounded-2xl bg-black/50 border border-purple-500/30 space-y-4">
           <div className="flex flex-col sm:flex-row items-center gap-6">
             {/* Enlarged QR Code Container */}
             <div className="relative group shrink-0">
               <div className="w-52 h-52 sm:w-60 sm:h-60 rounded-2xl bg-white p-2.5 shadow-2xl flex items-center justify-center overflow-hidden border-2 border-purple-400/70">
-                <img 
-                  src={`https://img.vietqr.io/image/970432-39112082003-compact2.png?amount=${planAmount}&addInfo=${encodeURIComponent(transferContent)}&accountName=LE%20HOANG%20ANH`}
-                  alt="VPBank QR Code"
+                <img
+                  src={`https://img.vietqr.io/image/${bankBin}-${bankInfo.accountNumber}-compact2.png?amount=${planAmount}&addInfo=${encodeURIComponent(
+                    transferContent
+                  )}&accountName=${encodeURIComponent(bankInfo.accountHolder)}`}
+                  alt="VietQR Payment Code"
                   className="w-full h-full object-contain"
                 />
               </div>
@@ -184,18 +215,18 @@ export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeM
               <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/5 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-gray-400 block">{isVi ? 'Ngân hàng thụ hưởng' : 'Bank'}</span>
-                  <strong className="text-white font-mono text-sm">VPBank (Napas 247)</strong>
+                  <strong className="text-white font-mono text-sm">{bankInfo.bankCode} (Napas 247)</strong>
                 </div>
               </div>
 
               <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/5 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-gray-400 block">{isVi ? 'Số tài khoản' : 'Account Number'}</span>
-                  <strong className="text-white font-mono text-base tracking-wider">39112082003</strong>
+                  <strong className="text-white font-mono text-base tracking-wider">{bankInfo.accountNumber}</strong>
                 </div>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard('39112082003', 'account')}
+                  onClick={() => copyToClipboard(bankInfo.accountNumber, 'account')}
                   className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 transition-colors cursor-pointer"
                   title="Copy"
                 >
@@ -206,7 +237,7 @@ export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeM
               <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/5 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-gray-400 block">{isVi ? 'Chủ tài khoản' : 'Account Name'}</span>
-                  <strong className="text-teal-300 font-mono text-sm">LE HOANG ANH</strong>
+                  <strong className="text-teal-300 font-mono text-sm">{bankInfo.accountHolder}</strong>
                 </div>
               </div>
 
