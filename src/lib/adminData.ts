@@ -23,7 +23,7 @@ export interface SubscriberRecord {
   expiresAt: string;
   status: 'active' | 'expired' | 'canceled';
   aiTurnsUsed: number;
-  paymentMethod: 'vietqr' | 'manual_admin' | 'promo';
+  paymentMethod: 'payos' | 'vietqr' | 'manual_admin' | 'promo';
 }
 
 export interface AffiliateClickRecord {

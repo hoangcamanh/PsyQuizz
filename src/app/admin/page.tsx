@@ -67,7 +67,7 @@ export default function AdminDashboardPage() {
   const [loginError, setLoginError] = useState<string>('');
   const [readiness, setReadiness] = useState<{
     cloudConfigured: boolean;
-    sepayKeyConfigured: boolean;
+    payosConfigured: boolean;
     usingCustomPin: boolean;
   } | null>(null);
   const [webhookOrigin, setWebhookOrigin] = useState<string>('https://psyquizz-six.vercel.app');
@@ -1430,14 +1430,14 @@ export default function AdminDashboardPage() {
 
                   <span
                     className={`px-3 py-1 rounded-full border font-bold ${
-                      readiness.sepayKeyConfigured
+                      readiness.payosConfigured
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                         : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                     }`}
                   >
-                    {readiness.sepayKeyConfigured
-                      ? (adminLang === 'vi' ? '● SePay API Key Sẵn Sàng' : '● SePay API Key Active')
-                      : (adminLang === 'vi' ? '○ Chưa cài SEPAY_WEBHOOK_API_KEY' : '○ Missing SEPAY_WEBHOOK_API_KEY')}
+                    {readiness.payosConfigured
+                      ? (adminLang === 'vi' ? '● PayOS Đã Kết Nối' : '● PayOS Connected')
+                      : (adminLang === 'vi' ? '○ Chưa cài PAYOS Keys' : '○ Missing PAYOS Keys')}
                   </span>
                 </div>
               )}
@@ -1530,19 +1530,19 @@ export default function AdminDashboardPage() {
 
                     <div className="space-y-1.5">
                       <label className="text-gray-300 font-semibold block">
-                        Webhook Destination URL (SePay / Vercel)
+                        Webhook Destination URL (PayOS / Vercel)
                       </label>
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           readOnly
-                          value={`${webhookOrigin}/api/webhook/payment`}
+                          value={`${webhookOrigin}/api/webhook/payos`}
                           className="flex-1 bg-black/60 border border-purple-500/30 rounded-xl px-3 py-2.5 text-teal-300 font-mono text-[11px]"
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            navigator.clipboard.writeText(`${webhookOrigin}/api/webhook/payment`);
+                            navigator.clipboard.writeText(`${webhookOrigin}/api/webhook/payos`);
                             showToast(adminLang === 'vi' ? 'Đã chép link Webhook URL!' : 'Webhook URL copied!');
                           }}
                           className="p-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-purple-200 cursor-pointer shrink-0"

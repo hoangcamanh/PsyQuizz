@@ -13,7 +13,7 @@ export interface EntitlementRecord {
   amountPaid: number;
   activatedAt: string;
   expiresAt: string;
-  paymentMethod: 'vietqr' | 'manual_admin';
+  paymentMethod: 'payos' | 'vietqr' | 'manual_admin';
   transactionRef?: string;
 }
 
@@ -71,7 +71,8 @@ const KEY_INDEX_SET = 'psyquizz:dynamic_keys';
 
 const ENTITLEMENT_PREFIX = 'psyquizz:entitlement:';
 const AI_USAGE_PREFIX = 'psyquizz:ai_usage:';
-const DEDUP_PREFIX = 'psyquizz:sepay_dedup:';
+const DEDUP_PREFIX = 'psyquizz:payos_dedup:';
+const PAYOS_ORDER_PREFIX = 'psyquizz:payos_order:';
 const KEY_TO_USER_PREFIX = 'psyquizz:key_user:';
 
 // Global in-memory fallback for local dev without Upstash Redis / Vercel KV
@@ -108,7 +109,11 @@ export function isCloudDbConfigured(): boolean {
 export function getSystemReadiness() {
   return {
     cloudConfigured: isCloudDbConfigured(),
-    sepayKeyConfigured: Boolean((process.env.SEPAY_WEBHOOK_API_KEY || '').trim()),
+    payosConfigured: Boolean(
+      (process.env.PAYOS_CLIENT_ID || '').trim() &&
+        (process.env.PAYOS_API_KEY || '').trim() &&
+        (process.env.PAYOS_CHECKSUM_KEY || '').trim()
+    ),
     usingCustomPin: Boolean((process.env.ADMIN_PIN || '').trim())
   };
 }
@@ -291,13 +296,29 @@ export async function getSubscribers(): Promise<SubscriberRecord[]> {
   return getJson<SubscriberRecord[]>(KEY_SUBSCRIBERS, []);
 }
 
-export async function isDuplicateSepayWebhook(dedupKey: string): Promise<boolean> {
+export interface PayOSOrderMapping {
+  orderCode: number;
+  anonymousKey: string;
+  plan: 'monthly' | 'yearly';
+  amount: number;
+  createdAt: string;
+}
+
+export async function savePayOSOrderMapping(mapping: PayOSOrderMapping): Promise<void> {
+  await setJson(`${PAYOS_ORDER_PREFIX}${mapping.orderCode}`, mapping, true);
+}
+
+export async function getPayOSOrderMapping(orderCode: number): Promise<PayOSOrderMapping | null> {
+  return getJson<PayOSOrderMapping | null>(`${PAYOS_ORDER_PREFIX}${orderCode}`, null);
+}
+
+export async function isDuplicateWebhook(dedupKey: string): Promise<boolean> {
   if (!dedupKey) return false;
   const existing = await execRedis<string>(['GET', `${DEDUP_PREFIX}${dedupKey}`]);
   return Boolean(existing);
 }
 
-export async function markSepayWebhookProcessed(dedupKey: string): Promise<void> {
+export async function markWebhookProcessed(dedupKey: string): Promise<void> {
   if (!dedupKey) return;
   const k = `${DEDUP_PREFIX}${dedupKey}`;
   await execRedis(['SET', k, '1']);
@@ -321,7 +342,7 @@ export async function activateKeySubscription(params: {
   anonymousKey: string;
   plan: 'monthly' | 'yearly' | 'lifetime';
   amountPaid: number;
-  paymentMethod: 'vietqr' | 'manual_admin';
+  paymentMethod: 'payos' | 'vietqr' | 'manual_admin';
   transactionRef?: string;
 }): Promise<SubscriberRecord> {
   const normKey = normalizeAnonymousKey(params.anonymousKey);
