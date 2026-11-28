@@ -7,7 +7,7 @@ export interface BankTransaction {
   amount: number;
   description: string;
   anonymousKey: string;
-  plan: 'monthly' | 'yearly' | 'lifetime';
+  plan: 'monthly' | 'yearly';
   status: 'matched' | 'pending' | 'manual_review';
   timestamp: string;
   transactionRef: string;
@@ -17,7 +17,7 @@ export interface SubscriberRecord {
   id: string;
   anonymousKey: string;
   username?: string;
-  plan: 'monthly' | 'yearly' | 'lifetime';
+  plan: 'monthly' | 'yearly';
   amountPaid: number;
   registeredAt: string;
   expiresAt: string;
@@ -30,7 +30,7 @@ export interface AffiliateClickRecord {
   id: string;
   productName: string;
   category: string;
-  retailer: 'Shopee' | 'Tiki' | 'Lazada';
+  retailer: 'Shopee' | 'Tiki' | 'Lazada' | string;
   clicks: number;
   estimatedOrders: number;
   estimatedGmv: number;
@@ -56,7 +56,6 @@ export interface BankingGatewayConfig {
   qrImageUrl: string;
   monthlyPrice: number;
   yearlyPrice: number;
-  lifetimePrice: number;
   webhookSecret: string;
   autoActivationEnabled: boolean;
 }
@@ -70,7 +69,6 @@ export const INITIAL_BANK_CONFIG: BankingGatewayConfig = {
   qrImageUrl: '/qr-vpbank.jpg',
   monthlyPrice: 99000,
   yearlyPrice: 299000,
-  lifetimePrice: 699000,
   webhookSecret: 'sepay_sec_99a8b7c6d5e4f3a2',
   autoActivationEnabled: true,
 };

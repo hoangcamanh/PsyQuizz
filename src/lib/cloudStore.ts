@@ -8,7 +8,7 @@ import { DEFAULT_PRICING, SystemPricingConfig } from '@/config/pricing';
 
 export interface EntitlementRecord {
   anonymousKey: string;
-  plan: 'monthly' | 'yearly' | 'lifetime';
+  plan: 'monthly' | 'yearly';
   status: 'active' | 'expired' | 'canceled';
   amountPaid: number;
   activatedAt: string;
@@ -35,6 +35,10 @@ export interface CloudTelemetryData {
   };
   totalAiQuestionsAsked: number;
   affiliateClicks: Record<string, number>;
+  affiliateMeta: Record<
+    string,
+    { name: string; category: string; retailer: string; lastClickedAt: string }
+  >;
 }
 
 export interface CloudOutflows {
@@ -57,7 +61,8 @@ const DEFAULT_TELEMETRY: CloudTelemetryData = {
     'bfi-44': 0
   },
   totalAiQuestionsAsked: 0,
-  affiliateClicks: {}
+  affiliateClicks: {},
+  affiliateMeta: {}
 };
 
 // Keys in Cloud Store
@@ -250,8 +255,7 @@ export async function getCloudConfig(): Promise<CloudConfigData> {
     bankConfig: { ...INITIAL_BANK_CONFIG, ...(stored.bankConfig || {}) },
     pricingConfig: {
       monthly: { ...DEFAULT_PRICING.monthly, ...(stored.pricingConfig?.monthly || {}) },
-      yearly: { ...DEFAULT_PRICING.yearly, ...(stored.pricingConfig?.yearly || {}) },
-      lifetime: { ...DEFAULT_PRICING.lifetime, ...(stored.pricingConfig?.lifetime || {}) }
+      yearly: { ...DEFAULT_PRICING.yearly, ...(stored.pricingConfig?.yearly || {}) }
     }
   };
 }
@@ -326,9 +330,9 @@ export async function markWebhookProcessed(dedupKey: string): Promise<void> {
   await execRedis(['SADD', KEY_INDEX_SET, k]);
 }
 
-function computeExpiryDate(plan: 'monthly' | 'yearly' | 'lifetime'): string {
+function computeExpiryDate(plan: 'monthly' | 'yearly'): string {
   const d = new Date();
-  d.setDate(d.getDate() + (plan === 'lifetime' ? 36500 : plan === 'yearly' ? 365 : 30));
+  d.setDate(d.getDate() + (plan === 'yearly' ? 365 : 30));
   return d.toISOString().split('T')[0];
 }
 
@@ -341,7 +345,7 @@ export async function recordBankTransaction(txn: BankTransaction): Promise<BankT
 
 export async function activateKeySubscription(params: {
   anonymousKey: string;
-  plan: 'monthly' | 'yearly' | 'lifetime';
+  plan: 'monthly' | 'yearly';
   amountPaid: number;
   paymentMethod: 'payos' | 'vietqr' | 'manual_admin';
   transactionRef?: string;
@@ -419,9 +423,8 @@ export async function approveManualTransaction(
 
   const { pricingConfig } = await getCloudConfig();
   const amount = matchedTxn?.amount ?? pricingConfig.monthly.price;
-  let plan: 'monthly' | 'yearly' | 'lifetime' = matchedTxn?.plan || 'monthly';
-  if (amount >= pricingConfig.lifetime.price) plan = 'lifetime';
-  else if (amount >= pricingConfig.yearly.price) plan = 'yearly';
+  let plan: 'monthly' | 'yearly' = matchedTxn?.plan || 'monthly';
+  if (amount >= pricingConfig.yearly.price) plan = 'yearly';
 
   await activateKeySubscription({
     anonymousKey: normKey,
@@ -570,13 +573,21 @@ export async function getTelemetry(): Promise<CloudTelemetryData> {
       'bfi-44': raw.testsCompleted?.['bfi-44'] ?? 0
     },
     totalAiQuestionsAsked: raw.totalAiQuestionsAsked ?? 0,
-    affiliateClicks: raw.affiliateClicks ?? {}
+    affiliateClicks: raw.affiliateClicks ?? {},
+    affiliateMeta: raw.affiliateMeta ?? {}
   };
 }
 
 export async function recordTelemetryEvent(
   eventType: 'pageview' | 'test_complete' | 'ai_question' | 'affiliate_click',
-  payload?: { testId?: string; productId?: string; isUniqueVisitor?: boolean }
+  payload?: {
+    testId?: string;
+    productId?: string;
+    productName?: string;
+    category?: string;
+    link?: string;
+    isUniqueVisitor?: boolean;
+  }
 ): Promise<void> {
   const data = await getTelemetry();
 
@@ -599,7 +610,22 @@ export async function recordTelemetryEvent(
       break;
     case 'affiliate_click':
       if (payload?.productId) {
-        data.affiliateClicks[payload.productId] = (data.affiliateClicks[payload.productId] || 0) + 1;
+        const pid = String(payload.productId).slice(0, 80);
+        data.affiliateClicks[pid] = (data.affiliateClicks[pid] || 0) + 1;
+
+        let retailer = 'Other';
+        const link = String(payload.link || '').toLowerCase();
+        if (link.includes('shopee')) retailer = 'Shopee';
+        else if (link.includes('tiki')) retailer = 'Tiki';
+        else if (link.includes('lazada')) retailer = 'Lazada';
+        else if (link.includes('youtube')) retailer = 'YouTube';
+
+        data.affiliateMeta[pid] = {
+          name: String(payload.productName || data.affiliateMeta[pid]?.name || pid).slice(0, 160),
+          category: String(payload.category || data.affiliateMeta[pid]?.category || '—').slice(0, 120),
+          retailer,
+          lastClickedAt: new Date().toISOString()
+        };
       }
       break;
   }

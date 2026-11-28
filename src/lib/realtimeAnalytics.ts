@@ -18,7 +18,7 @@ export interface RealtimeAnalyticsData {
     amount: number;
     description: string;
     anonymousKey: string;
-    plan: 'monthly' | 'yearly' | 'lifetime';
+    plan: 'monthly' | 'yearly';
     status: 'matched' | 'manual_review';
     timestamp: string;
     transactionRef: string;
@@ -27,7 +27,7 @@ export interface RealtimeAnalyticsData {
     id: string;
     anonymousKey: string;
     username?: string;
-    plan: 'monthly' | 'yearly' | 'lifetime';
+    plan: 'monthly' | 'yearly';
     amountPaid: number;
     registeredAt: string;
     expiresAt: string;
@@ -142,7 +142,7 @@ export function trackLiveEvent(
     case 'payment_success': {
       const { anonymousKey, amount, plan, gateway, transactionRef, description } = payload;
       const expireDate = new Date();
-      expireDate.setDate(expireDate.getDate() + (plan === 'lifetime' ? 36500 : plan === 'yearly' ? 365 : 30));
+      expireDate.setDate(expireDate.getDate() + (plan === 'yearly' ? 365 : 30));
 
       const newTxn = {
         id: `TXN-${Date.now().toString().slice(-4)}`,

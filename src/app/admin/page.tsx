@@ -48,7 +48,6 @@ import {
   INITIAL_BANK_CONFIG,
   INITIAL_TRANSACTIONS,
   INITIAL_SUBSCRIBERS,
-  INITIAL_AFFILIATE_PRODUCTS,
   INITIAL_TRAFFIC_METRICS
 } from '@/lib/adminData';
 import { 
@@ -116,7 +115,7 @@ export default function AdminDashboardPage() {
       paymentMethod: 'free';
     }>
   >([]);
-  const [affiliateProducts, setAffiliateProducts] = useState<AffiliateClickRecord[]>(INITIAL_AFFILIATE_PRODUCTS);
+  const [affiliateProducts, setAffiliateProducts] = useState<AffiliateClickRecord[]>([]);
   const [trafficMetrics] = useState<TrafficMetric[]>(INITIAL_TRAFFIC_METRICS);
 
   // Simulation & Quick Manual Action State
@@ -127,7 +126,7 @@ export default function AdminDashboardPage() {
 
   // Quick Manual Activation State
   const [manualKeyInput, setManualKeyInput] = useState<string>('');
-  const [manualKeyPlan, setManualKeyPlan] = useState<'monthly' | 'yearly' | 'lifetime'>('monthly');
+  const [manualKeyPlan, setManualKeyPlan] = useState<'monthly' | 'yearly'>('monthly');
 
   // Search & Filter States
   const [searchTxn, setSearchTxn] = useState<string>('');
@@ -215,21 +214,38 @@ export default function AdminDashboardPage() {
           testsCompleted: data.telemetry.testsCompleted || localFallback.testsCompleted,
           affiliateClicks: mergedClicks
         });
+        const affiliateMeta: Record<
+          string,
+          { name: string; category: string; retailer: string; lastClickedAt: string }
+        > = data.telemetry.affiliateMeta || {};
+        const prettify = (id: string) =>
+          id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+
         setAffiliateProducts(
-          INITIAL_AFFILIATE_PRODUCTS.map((prod) => {
-            const clicks = mergedClicks[prod.id] || mergedClicks[prod.productName] || 0;
-            const estimatedOrders = Math.floor(clicks * 0.05);
-            const estimatedGmv = estimatedOrders * 180000;
-            const estimatedCommission = Math.round(estimatedGmv * 0.1);
-            return {
-              ...prod,
-              clicks,
-              estimatedOrders,
-              estimatedGmv,
-              estimatedCommission,
-              lastClickedAt: clicks > 0 ? 'Vừa ghi nhận' : prod.lastClickedAt
-            };
-          })
+          Object.entries(mergedClicks)
+            .filter(([, clicks]) => clicks > 0)
+            .map(([pid, clicks]) => {
+              const meta = affiliateMeta[pid];
+              const retailer = meta?.retailer || 'Other';
+              const isCommissionable = retailer === 'Shopee' || retailer === 'Tiki' || retailer === 'Lazada';
+              const estimatedOrders = isCommissionable ? Math.floor(clicks * 0.05) : 0;
+              const estimatedGmv = estimatedOrders * 180000;
+              const estimatedCommission = Math.round(estimatedGmv * 0.1);
+              return {
+                id: pid,
+                productName: meta?.name || prettify(pid),
+                category: meta?.category || '—',
+                retailer,
+                clicks,
+                estimatedOrders,
+                estimatedGmv,
+                estimatedCommission,
+                lastClickedAt: meta?.lastClickedAt
+                  ? new Date(meta.lastClickedAt).toLocaleString('vi-VN')
+                  : '—'
+              };
+            })
+            .sort((a, b) => b.clicks - a.clicks)
         );
       }
     } catch {
@@ -333,7 +349,6 @@ export default function AdminDashboardPage() {
   // Dynamic breakdown per premium plan
   const monthlyTxns = useMemo(() => transactions.filter((t) => t.status === 'matched' && t.plan === 'monthly'), [transactions]);
   const yearlyTxns = useMemo(() => transactions.filter((t) => t.status === 'matched' && t.plan === 'yearly'), [transactions]);
-  const lifetimeTxns = useMemo(() => transactions.filter((t) => t.status === 'matched' && t.plan === 'lifetime'), [transactions]);
 
   const monthlyCount = monthlyTxns.length;
   const monthlyAmount = monthlyTxns.reduce((sum, t) => sum + t.amount, 0);
@@ -341,8 +356,6 @@ export default function AdminDashboardPage() {
   const yearlyCount = yearlyTxns.length;
   const yearlyAmount = yearlyTxns.reduce((sum, t) => sum + t.amount, 0);
 
-  const lifetimeCount = lifetimeTxns.length;
-  const lifetimeAmount = lifetimeTxns.reduce((sum, t) => sum + t.amount, 0);
 
   // Handle Simulate Bank Webhook Event via Server Cloud Store
   const handleSimulatePayment = async () => {
@@ -675,18 +688,6 @@ export default function AdminDashboardPage() {
                   <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
                     <div>
                       <span className="font-bold text-white block">
-                        {adminLang === 'vi' ? `Gói Premium Trọn Đời Lifetime (${(bankConfig.lifetimePrice / 1000).toFixed(0)}k)` : 'Lifetime Premium Plan'}
-                      </span>
-                      <span className="text-gray-400 text-[11px]">
-                        {lifetimeCount} {adminLang === 'vi' ? 'giao dịch' : 'transactions'}
-                      </span>
-                    </div>
-                    <span className="font-mono text-emerald-400 font-bold">{lifetimeAmount.toLocaleString()} đ</span>
-                  </div>
-
-                  <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-white block">
                         {adminLang === 'vi' ? 'Hoa Hồng Tiếp Thị Liên Kết (Affiliate)' : 'Affiliate Commissions'}
                       </span>
                       <span className="text-gray-400 text-[11px]">Shopee, Tiki, Lazada</span>
@@ -906,9 +907,7 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="py-3.5 px-4">
                             <span className="capitalize font-semibold text-gray-300">
-                              {txn.plan === 'lifetime'
-                                ? (adminLang === 'vi' ? 'Trọn đời' : 'Lifetime')
-                                : txn.plan === 'yearly'
+                              {txn.plan === 'yearly'
                                 ? (adminLang === 'vi' ? '1 Năm' : '1 Year')
                                 : (adminLang === 'vi' ? '1 Tháng' : '1 Month')}
                             </span>
@@ -1074,7 +1073,7 @@ export default function AdminDashboardPage() {
                           <td className="py-3.5 px-4">
                             {sub.status === 'active' ? (
                               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">
-                                {sub.plan === 'yearly' ? 'Plus Year' : sub.plan === 'lifetime' ? 'Plus Lifetime' : 'Plus Month'}
+                                {sub.plan === 'yearly' ? 'Plus Year' : 'Plus Month'}
                               </span>
                             ) : sub.status === 'free' ? (
                               <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold text-[11px]">
@@ -1166,6 +1165,15 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
+                    {affiliateProducts.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="py-10 px-4 text-center text-gray-500 italic">
+                          {adminLang === 'vi'
+                            ? 'Chưa có lượt click nào vào sản phẩm gợi ý. Khi khách bấm "Xem gợi ý", dữ liệu sẽ hiện ở đây.'
+                            : 'No affiliate clicks yet. Data appears here once visitors click a recommended product.'}
+                        </td>
+                      </tr>
+                    )}
                     {affiliateProducts.map((prod) => (
                       <tr key={prod.id} className="hover:bg-white/[0.02] transition-colors">
                         <td className="py-3.5 px-4 font-bold text-white">
@@ -1176,7 +1184,11 @@ export default function AdminDashboardPage() {
                         </td>
                         <td className="py-3.5 px-4">
                           <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                            prod.retailer === 'Shopee' ? 'bg-orange-500/20 text-orange-300 border border-orange-500/30' : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                            prod.retailer === 'Shopee'
+                              ? 'bg-orange-500/20 text-orange-300 border border-orange-500/30'
+                              : prod.retailer === 'Tiki' || prod.retailer === 'Lazada'
+                              ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                              : 'bg-gray-500/20 text-gray-300 border border-gray-500/30'
                           }`}>
                             {prod.retailer}
                           </span>
@@ -1584,7 +1596,7 @@ export default function AdminDashboardPage() {
                   {adminLang === 'vi' ? 'Cấu Hình Giá Bán Gói Premium' : 'Premium Pricing Configuration'}
                 </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="space-y-1.5">
                     <label className="text-gray-400 block">
                       {adminLang === 'vi' ? 'Gói Tháng (VNĐ)' : 'Monthly Plan'}
@@ -1617,33 +1629,13 @@ export default function AdminDashboardPage() {
                       className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="text-gray-400 block">
-                      {adminLang === 'vi' ? 'Gói Trọn Đời (VNĐ)' : 'Lifetime Plan'}
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={bankConfig.lifetimePrice || ''}
-                      onChange={(e) => {
-                        configDirtyRef.current = true;
-                        const val = e.target.value === '' ? 0 : Math.max(0, Math.floor(Number(e.target.value)));
-                        setBankConfig({ ...bankConfig, lifetimePrice: val });
-                      }}
-                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
-                    />
-                  </div>
                 </div>
 
                 <div className="pt-2 flex justify-end">
                   <button
                     type="button"
                     onClick={async () => {
-                      if (
-                        bankConfig.monthlyPrice <= 0 ||
-                        bankConfig.yearlyPrice <= 0 ||
-                        bankConfig.lifetimePrice <= 0
-                      ) {
+                      if (bankConfig.monthlyPrice <= 0 || bankConfig.yearlyPrice <= 0) {
                         showToast(
                           adminLang === 'vi'
                             ? 'Giá bán các gói phải lớn hơn 0đ!'
@@ -1688,7 +1680,7 @@ export default function AdminDashboardPage() {
                   setLiveData(clean);
                   setTransactions([]);
                   setSubscribers([]);
-                  setAffiliateProducts(INITIAL_AFFILIATE_PRODUCTS);
+                  setAffiliateProducts([]);
                   setAiTokensCost(0);
                   setHostingCost(0);
                   if (typeof window !== 'undefined') {
@@ -1767,7 +1759,6 @@ export default function AdminDashboardPage() {
                 >
                   <option value={99000}>99,000 đ ({adminLang === 'vi' ? 'Gói 1 Tháng' : 'Monthly Plan'})</option>
                   <option value={299000}>299,000 đ ({adminLang === 'vi' ? 'Gói 1 Năm' : 'Yearly Plan'})</option>
-                  <option value={699000}>699,000 đ ({adminLang === 'vi' ? 'Gói Trọn Đời Lifetime' : 'Lifetime Plan'})</option>
                 </select>
               </div>
 

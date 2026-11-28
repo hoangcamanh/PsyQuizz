@@ -1364,7 +1364,14 @@ export default function SafeNextStepRouting({
                       href={prod.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => trackLiveEvent('affiliate_click', { productId: prod.id || prod.title })}
+                      onClick={() =>
+                        trackLiveEvent('affiliate_click', {
+                          productId: prod.id || prod.title,
+                          productName: prod.title,
+                          category: prod.category,
+                          link: prod.link
+                        })
+                      }
                       className="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5"
                     >
                       <span>{isVi ? 'Xem gợi ý' : 'Explore'}</span>

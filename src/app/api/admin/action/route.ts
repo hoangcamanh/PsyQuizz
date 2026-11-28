@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
 
       case 'grant_manual': {
         const anonymousKey = normalizeAnonymousKey(String(body.anonymousKey || ''));
-        const plan = (body.plan || 'monthly') as 'monthly' | 'yearly' | 'lifetime';
+        const plan = (body.plan === 'yearly' ? 'yearly' : 'monthly') as 'monthly' | 'yearly';
         if (!anonymousKey) {
           return NextResponse.json({ error: 'Missing anonymousKey' }, { status: 400 });
         }
@@ -68,9 +68,8 @@ export async function POST(req: NextRequest) {
         }
 
         const { bankConfig, pricingConfig } = await getCloudConfig();
-        let plan: 'monthly' | 'yearly' | 'lifetime' = 'monthly';
-        if (amount >= pricingConfig.lifetime.price) plan = 'lifetime';
-        else if (amount >= pricingConfig.yearly.price) plan = 'yearly';
+        let plan: 'monthly' | 'yearly' = 'monthly';
+        if (amount >= pricingConfig.yearly.price) plan = 'yearly';
 
         const codePart = key.replace(/^PQ-/, '');
         const ref = `FT${Math.floor(1000000000 + Math.random() * 9000000000)}`;
@@ -108,7 +107,6 @@ export async function POST(req: NextRequest) {
         const bankConfig = { ...current.bankConfig, ...(body.bankConfig || {}) };
         const monthlyPrice = Number(bankConfig.monthlyPrice) || current.pricingConfig.monthly.price;
         const yearlyPrice = Number(bankConfig.yearlyPrice) || current.pricingConfig.yearly.price;
-        const lifetimePrice = Number(bankConfig.lifetimePrice) || current.pricingConfig.lifetime.price;
         const origYearly = monthlyPrice * 12;
         const discount = Math.max(0, Math.round(((origYearly - yearlyPrice) / origYearly) * 100));
 
@@ -123,10 +121,6 @@ export async function POST(req: NextRequest) {
             price: yearlyPrice,
             originalPrice: origYearly,
             discountPercent: discount
-          },
-          lifetime: {
-            ...current.pricingConfig.lifetime,
-            price: lifetimePrice
           }
         };
 

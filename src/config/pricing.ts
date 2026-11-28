@@ -12,7 +12,6 @@ export interface PlanPricing {
 export interface SystemPricingConfig {
   monthly: PlanPricing;
   yearly: PlanPricing;
-  lifetime: PlanPricing;
 }
 
 export const DEFAULT_PRICING: SystemPricingConfig = {
@@ -31,14 +30,6 @@ export const DEFAULT_PRICING: SystemPricingConfig = {
     durationDays: 365,
     labelVi: 'Gói 1 Năm',
     labelEn: '1-Year Plan'
-  },
-  lifetime: {
-    price: 699000,
-    originalPrice: 2970000,
-    discountPercent: 76,
-    durationDays: 36500,
-    labelVi: 'Gói Trọn Đời',
-    labelEn: 'Lifetime Plan'
   }
 };
 
@@ -52,8 +43,7 @@ export function getPricingConfig(): SystemPricingConfig {
     const parsed = JSON.parse(raw);
     return {
       monthly: { ...DEFAULT_PRICING.monthly, ...parsed.monthly },
-      yearly: { ...DEFAULT_PRICING.yearly, ...parsed.yearly },
-      lifetime: { ...DEFAULT_PRICING.lifetime, ...parsed.lifetime }
+      yearly: { ...DEFAULT_PRICING.yearly, ...parsed.yearly }
     };
   } catch {
     return DEFAULT_PRICING;
