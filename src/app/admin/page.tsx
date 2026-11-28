@@ -102,6 +102,20 @@ export default function AdminDashboardPage() {
   const configDirtyRef = React.useRef<boolean>(false);
   const [transactions, setTransactions] = useState<BankTransaction[]>(INITIAL_TRANSACTIONS);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>(INITIAL_SUBSCRIBERS);
+  const [freeAccounts, setFreeAccounts] = useState<
+    Array<{
+      id: string;
+      anonymousKey: string;
+      username?: string;
+      plan: 'free';
+      amountPaid: number;
+      registeredAt: string;
+      expiresAt: string;
+      status: 'free';
+      aiTurnsUsed: number;
+      paymentMethod: 'free';
+    }>
+  >([]);
   const [affiliateProducts, setAffiliateProducts] = useState<AffiliateClickRecord[]>(INITIAL_AFFILIATE_PRODUCTS);
   const [trafficMetrics] = useState<TrafficMetric[]>(INITIAL_TRAFFIC_METRICS);
 
@@ -118,6 +132,7 @@ export default function AdminDashboardPage() {
   // Search & Filter States
   const [searchTxn, setSearchTxn] = useState<string>('');
   const [searchSub, setSearchSub] = useState<string>('');
+  const [filterSubStatus, setFilterSubStatus] = useState<'all' | 'active_monthly' | 'active_yearly' | 'free' | 'expired'>('all');
   const [filterTxnStatus, setFilterTxnStatus] = useState<'all' | 'matched' | 'manual_review'>('all');
 
   // Notification Toast
@@ -179,6 +194,7 @@ export default function AdminDashboardPage() {
 
       if (Array.isArray(data.transactions)) setTransactions(data.transactions);
       if (Array.isArray(data.subscribers)) setSubscribers(data.subscribers);
+      if (Array.isArray(data.freeAccounts)) setFreeAccounts(data.freeAccounts);
       if (data.bankConfig && !configDirtyRef.current) setBankConfig(data.bankConfig);
       if (data.pricingConfig) savePricingConfig(data.pricingConfig);
       if (data.readiness) setReadiness(data.readiness);
@@ -322,6 +338,7 @@ export default function AdminDashboardPage() {
     if (data?.ok) {
       if (Array.isArray(data.transactions)) setTransactions(data.transactions);
       if (Array.isArray(data.subscribers)) setSubscribers(data.subscribers);
+      if (Array.isArray(data.freeAccounts)) setFreeAccounts(data.freeAccounts);
       setShowSimulateModal(false);
       showToast(
         adminLang === 'vi'
@@ -342,6 +359,7 @@ export default function AdminDashboardPage() {
     if (data?.ok) {
       if (Array.isArray(data.transactions)) setTransactions(data.transactions);
       if (Array.isArray(data.subscribers)) setSubscribers(data.subscribers);
+      if (Array.isArray(data.freeAccounts)) setFreeAccounts(data.freeAccounts);
       showToast(
         adminLang === 'vi'
           ? `Đã duyệt thủ công và kích hoạt Plus cho ${normKey}!`
@@ -924,62 +942,58 @@ export default function AdminDashboardPage() {
         {/* ============================================================== */}
         {activeTab === 'subscribers' && (
           <div className="space-y-5 animate-in fade-in duration-200">
-            {/* Quick Manual Grant Bar */}
-            <div className="p-4 rounded-3xl bg-[#0e0722] border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+            {/* Search & Filter Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0e0722] p-4 rounded-3xl border border-white/10">
               <div className="flex items-center gap-2 flex-1 max-w-md">
-                <Key className="w-4 h-4 text-purple-400" />
+                <Search className="w-4 h-4 text-gray-400" />
                 <input
                   type="text"
-                  value={manualKeyInput}
-                  onChange={(e) => setManualKeyInput(e.target.value)}
+                  value={searchSub}
+                  onChange={(e) => setSearchSub(e.target.value)}
                   placeholder={
                     adminLang === 'vi'
-                      ? 'Kích hoạt thủ công: Nhập mã PQ-XXXX-XXXX...'
-                      : 'Manual activation: Enter PQ-XXXX-XXXX...'
+                      ? 'Tìm theo khóa PQ-XXXX-XXXX hoặc @tên_tài_khoản...'
+                      : 'Search by PQ- key or @username...'
                   }
-                  className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 font-mono focus:outline-none"
+                  className="w-full bg-transparent text-xs text-white placeholder-gray-500 focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-gray-400">{adminLang === 'vi' ? 'Trạng thái:' : 'Status:'}</span>
                 <select
-                  value={manualKeyPlan}
-                  onChange={(e) => setManualKeyPlan(e.target.value as any)}
-                  className="bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
+                  value={filterSubStatus}
+                  onChange={(e) => setFilterSubStatus(e.target.value as any)}
+                  className="bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none"
                 >
-                  <option value="monthly">{adminLang === 'vi' ? 'Gói 1 Tháng' : 'Monthly Plan'}</option>
-                  <option value="yearly">{adminLang === 'vi' ? 'Gói 1 Năm' : 'Yearly Plan'}</option>
-                  <option value="lifetime">{adminLang === 'vi' ? 'Trọn Đời' : 'Lifetime'}</option>
+                  <option value="all">
+                    {adminLang === 'vi'
+                      ? `Tất cả (${subscribers.length + freeAccounts.length})`
+                      : `All (${subscribers.length + freeAccounts.length})`}
+                  </option>
+                  <option value="active_monthly">
+                    {adminLang === 'vi'
+                      ? `Plus Month (${subscribers.filter((s) => s.status === 'active' && s.plan === 'monthly').length})`
+                      : `Plus Month (${subscribers.filter((s) => s.status === 'active' && s.plan === 'monthly').length})`}
+                  </option>
+                  <option value="active_yearly">
+                    {adminLang === 'vi'
+                      ? `Plus Year (${subscribers.filter((s) => s.status === 'active' && s.plan === 'yearly').length})`
+                      : `Plus Year (${subscribers.filter((s) => s.status === 'active' && s.plan === 'yearly').length})`}
+                  </option>
+                  <option value="free">
+                    {adminLang === 'vi' ? `Free (${freeAccounts.length})` : `Free (${freeAccounts.length})`}
+                  </option>
+                  <option value="expired">
+                    {adminLang === 'vi'
+                      ? `Hết hạn (${subscribers.filter((s) => s.status !== 'active').length})`
+                      : `Expired (${subscribers.filter((s) => s.status !== 'active').length})`}
+                  </option>
                 </select>
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!manualKeyInput.trim()) return;
-                    const key = manualKeyInput.trim().toUpperCase();
-                    const res = await runAdminAction('grant_manual', {
-                      anonymousKey: key,
-                      plan: manualKeyPlan
-                    });
-                    if (res?.ok && Array.isArray(res.subscribers)) {
-                      setSubscribers(res.subscribers);
-                      setManualKeyInput('');
-                      showToast(
-                        adminLang === 'vi'
-                          ? `Đã kích hoạt Plus gói ${manualKeyPlan} cho ${key}!`
-                          : `Activated Plus ${manualKeyPlan} plan for ${key}!`
-                      );
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shrink-0 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{adminLang === 'vi' ? 'Kích Hoạt Ngay' : 'Activate Now'}</span>
-                </button>
               </div>
             </div>
 
-            {/* Subscribers Table */}
+            {/* Accounts Table */}
             <div className="rounded-3xl bg-[#0e0722] border border-white/10 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -996,8 +1010,12 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
-                    {subscribers
+                    {[...subscribers, ...freeAccounts]
                       .filter((s) => {
+                        if (filterSubStatus === 'active_monthly' && !(s.status === 'active' && s.plan === 'monthly')) return false;
+                        if (filterSubStatus === 'active_yearly' && !(s.status === 'active' && s.plan === 'yearly')) return false;
+                        if (filterSubStatus === 'free' && s.status !== 'free') return false;
+                        if (filterSubStatus === 'expired' && (s.status === 'active' || s.status === 'free')) return false;
                         if (!searchSub.trim()) return true;
                         const q = searchSub.toLowerCase();
                         return (
@@ -1036,7 +1054,11 @@ export default function AdminDashboardPage() {
                           <td className="py-3.5 px-4">
                             {sub.status === 'active' ? (
                               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">
-                                Active
+                                {sub.plan === 'yearly' ? 'Plus Year' : sub.plan === 'lifetime' ? 'Plus Lifetime' : 'Plus Month'}
+                              </span>
+                            ) : sub.status === 'free' ? (
+                              <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold text-[11px]">
+                                Free
                               </span>
                             ) : (
                               <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-bold text-[11px]">
@@ -1045,25 +1067,31 @@ export default function AdminDashboardPage() {
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-right space-x-2">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const res = await runAdminAction('toggle_subscriber', { subId: sub.id });
-                                if (res?.ok && Array.isArray(res.subscribers)) {
-                                  setSubscribers(res.subscribers);
-                                  showToast(
-                                    adminLang === 'vi'
-                                      ? `Đã thay đổi trạng thái của ${sub.anonymousKey}!`
-                                      : `Updated status for ${sub.anonymousKey}!`
-                                  );
-                                }
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white text-[11px] cursor-pointer"
-                            >
-                              {sub.status === 'active'
-                                ? (adminLang === 'vi' ? 'Tạm khóa' : 'Suspend')
-                                : (adminLang === 'vi' ? 'Kích hoạt lại' : 'Reactivate')}
-                            </button>
+                            {sub.status === 'free' ? (
+                              <span className="text-[11px] text-gray-500 italic">
+                                {adminLang === 'vi' ? 'Tài khoản Free' : 'Free tier'}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await runAdminAction('toggle_subscriber', { subId: sub.id });
+                                  if (res?.ok && Array.isArray(res.subscribers)) {
+                                    setSubscribers(res.subscribers);
+                                    showToast(
+                                      adminLang === 'vi'
+                                        ? `Đã thay đổi trạng thái của ${sub.anonymousKey}!`
+                                        : `Updated status for ${sub.anonymousKey}!`
+                                    );
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white text-[11px] cursor-pointer"
+                              >
+                                {sub.status === 'active'
+                                  ? (adminLang === 'vi' ? 'Tạm khóa' : 'Suspend')
+                                  : (adminLang === 'vi' ? 'Kích hoạt lại' : 'Reactivate')}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -1245,7 +1273,7 @@ export default function AdminDashboardPage() {
                         {adminLang === 'vi' ? '5. Chuyển Khoản Xong' : '5. Paid Upgrades'}
                       </span>
                       <span className="text-xl font-extrabold text-emerald-300">{paidCount}</span>
-                      <span className="text-[10px] text-emerald-400 block">VPBank Napas247</span>
+                      <span className="text-[10px] text-emerald-400 block">PayOS VietQR</span>
                     </div>
                   </div>
                 );
@@ -1410,8 +1438,8 @@ export default function AdminDashboardPage() {
                 </h3>
                 <p className="text-xs text-gray-400 mt-1">
                   {adminLang === 'vi'
-                    ? 'Tài khoản thụ hưởng nhận tiền khi khách hàng nâng cấp gói PsyQuizz Plus qua VietQR Napas247 (cú pháp: PsyQuizz [MÃ_PHIÊN]).'
-                    : 'Recipient account for automated transfers when users upgrade to PsyQuizz Plus via VietQR Napas247 (memo: PsyQuizz [SESSION_CODE]).'}
+                    ? 'Tài khoản thụ hưởng nhận tiền khi khách hàng nâng cấp gói PsyQuizz Plus qua PayOS VietQR.'
+                    : 'Recipient account for automated transfers when users upgrade to PsyQuizz Plus via PayOS VietQR.'}
                 </p>
               </div>
 
