@@ -1,0 +1,23 @@
+name: Deploy to Vercel
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  trigger-vercel-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel Deploy Hook
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK" ]; then
+            echo "Error: VERCEL_DEPLOY_HOOK secret is not configured."
+            exit 1
+          fi
+          curl -fsSL -X POST "$VERCEL_DEPLOY_HOOK"
+          echo ""
+          echo "Triggered Vercel deployment successfully."
