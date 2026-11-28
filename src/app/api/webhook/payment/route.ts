@@ -3,7 +3,8 @@ import {
   getEntitlement,
   isEntitlementActive,
   getAiUsage,
-  isCloudDbConfigured
+  isCloudDbConfigured,
+  registerAnonymousSession
 } from '@/lib/cloudStore';
 
 export const dynamic = 'force-dynamic';
@@ -22,7 +23,8 @@ export async function GET(req: NextRequest) {
   const normalized = key.toUpperCase().trim();
   const [entitlement, aiQuestionsUsed] = await Promise.all([
     getEntitlement(normalized),
-    getAiUsage(normalized)
+    getAiUsage(normalized),
+    registerAnonymousSession(normalized)
   ]);
 
   const paid = isEntitlementActive(entitlement);

@@ -205,12 +205,32 @@ export default function AdminDashboardPage() {
 
       if (data.telemetry) {
         const localFallback = getLiveAnalytics();
+        const mergedClicks: Record<string, number> = {
+          ...(localFallback.affiliateClicks || {}),
+          ...(data.telemetry.affiliateClicks || {})
+        };
         setLiveData({
           ...localFallback,
           ...data.telemetry,
           testsCompleted: data.telemetry.testsCompleted || localFallback.testsCompleted,
-          affiliateClicks: data.telemetry.affiliateClicks || localFallback.affiliateClicks
+          affiliateClicks: mergedClicks
         });
+        setAffiliateProducts(
+          INITIAL_AFFILIATE_PRODUCTS.map((prod) => {
+            const clicks = mergedClicks[prod.id] || mergedClicks[prod.productName] || 0;
+            const estimatedOrders = Math.floor(clicks * 0.05);
+            const estimatedGmv = estimatedOrders * 180000;
+            const estimatedCommission = Math.round(estimatedGmv * 0.1);
+            return {
+              ...prod,
+              clicks,
+              estimatedOrders,
+              estimatedGmv,
+              estimatedCommission,
+              lastClickedAt: clicks > 0 ? 'Vừa ghi nhận' : prod.lastClickedAt
+            };
+          })
+        );
       }
     } catch {
       // silent background sync

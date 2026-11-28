@@ -122,13 +122,13 @@ export function SingleGaugeMeter({
           <circle cx={cx} cy={cy} r="7" fill="#140b26" stroke="#ffffff" strokeWidth="2.5" />
           <circle cx={cx} cy={cy} r="3" fill={levelColor} />
         </svg>
+      </div>
 
-        {/* Center Digital Score Display */}
-        <div className="absolute bottom-0 text-center">
-          <div className="flex items-baseline justify-center gap-1 font-mono">
-            <span className="text-2xl font-black text-white">{score}</span>
-            <span className="text-[11px] text-gray-400">/{maxScore}</span>
-          </div>
+      {/* Digital Score Display cleanly below the needle pivot */}
+      <div className="mt-1 text-center">
+        <div className="flex items-baseline justify-center gap-1 font-mono">
+          <span className="text-2xl font-black text-white">{score}</span>
+          <span className="text-[11px] text-gray-400">/{maxScore}</span>
         </div>
       </div>
 

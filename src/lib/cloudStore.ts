@@ -68,6 +68,7 @@ const KEY_CONFIG = 'psyquizz:config';
 const KEY_TELEMETRY = 'psyquizz:telemetry';
 const KEY_OUTFLOWS = 'psyquizz:outflows';
 const KEY_INDEX_SET = 'psyquizz:dynamic_keys';
+const KEY_FREE_SESSIONS = 'psyquizz:free_sessions';
 
 const ENTITLEMENT_PREFIX = 'psyquizz:entitlement:';
 const AI_USAGE_PREFIX = 'psyquizz:ai_usage:';
@@ -525,6 +526,33 @@ export async function unlinkCloudAccount(username: string, key: string): Promise
     await setJson(KEY_ACCOUNTS, accounts);
   }
   await execRedis(['DEL', `${KEY_TO_USER_PREFIX}${normalizeAnonymousKey(key)}`]);
+}
+
+export interface FreeSessionRecord {
+  key: string;
+  createdAt: string;
+  lastSeenAt: string;
+}
+
+export async function getFreeSessionsMap(): Promise<Record<string, FreeSessionRecord>> {
+  return getJson<Record<string, FreeSessionRecord>>(KEY_FREE_SESSIONS, {});
+}
+
+export async function registerAnonymousSession(key: string): Promise<void> {
+  const norm = normalizeAnonymousKey(key);
+  if (!norm || norm === 'PQ-LOADING' || !/^PQ-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(norm)) return;
+  const sessions = await getFreeSessionsMap();
+  const now = new Date().toISOString();
+  if (sessions[norm]) {
+    sessions[norm].lastSeenAt = now;
+  } else {
+    const keys = Object.keys(sessions);
+    if (keys.length >= 500) {
+      delete sessions[keys[0]];
+    }
+    sessions[norm] = { key: norm, createdAt: now, lastSeenAt: now };
+  }
+  await setJson(KEY_FREE_SESSIONS, sessions);
 }
 
 // =========================================================================
