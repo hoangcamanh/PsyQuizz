@@ -99,6 +99,7 @@ export default function AdminDashboardPage() {
   // Live Telemetry & Persistence State
   const [liveData, setLiveData] = useState<RealtimeAnalyticsData>(() => getLiveAnalytics());
   const [bankConfig, setBankConfig] = useState<BankingGatewayConfig>(INITIAL_BANK_CONFIG);
+  const configDirtyRef = React.useRef<boolean>(false);
   const [transactions, setTransactions] = useState<BankTransaction[]>(INITIAL_TRANSACTIONS);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>(INITIAL_SUBSCRIBERS);
   const [affiliateProducts, setAffiliateProducts] = useState<AffiliateClickRecord[]>(INITIAL_AFFILIATE_PRODUCTS);
@@ -178,7 +179,7 @@ export default function AdminDashboardPage() {
 
       if (Array.isArray(data.transactions)) setTransactions(data.transactions);
       if (Array.isArray(data.subscribers)) setSubscribers(data.subscribers);
-      if (data.bankConfig) setBankConfig(data.bankConfig);
+      if (data.bankConfig && !configDirtyRef.current) setBankConfig(data.bankConfig);
       if (data.pricingConfig) savePricingConfig(data.pricingConfig);
       if (data.readiness) setReadiness(data.readiness);
       if (data.outflows) {
@@ -1443,175 +1444,180 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
-            {/* Balanced Grid: 2 Equal / Proportionate Columns */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Left Column: QR Code & Bank Identification Card */}
-              <div className="lg:col-span-5 rounded-3xl bg-[#0e0722] border border-white/10 p-6 flex flex-col items-center justify-center text-center space-y-4">
-                <div className="w-full flex items-center justify-between border-b border-white/10 pb-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-gray-300 font-mono">
-                    {adminLang === 'vi' ? 'Mã QR VPBank' : 'VPBank QR Code'}
-                  </span>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[11px]">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>
-                      {adminLang === 'vi'
-                        ? 'Mã QR Đã Kích Hoạt Sẵn Sàng Nhận Tiền'
-                        : 'QR Code Activated & Ready for Payments'}
-                    </span>
+            {/* Bank Details & Pricing Configuration (Full Width) */}
+            <div className="rounded-3xl bg-[#0e0722] border border-white/10 p-6 flex flex-col justify-between space-y-6">
+              {/* Bank Account Fields */}
+              <div className="space-y-4">
+                <h4 className="text-xs font-bold text-gray-300 uppercase tracking-wider font-mono border-b border-white/10 pb-2">
+                  {adminLang === 'vi' ? 'Thông Tin Tài Khoản Thụ Hưởng' : 'Receiving Bank Details'}
+                </h4>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="space-y-1.5">
+                    <label className="text-gray-300 font-semibold block">
+                      {adminLang === 'vi' ? 'Ngân Hàng Thụ Hưởng' : 'Receiving Bank'}
+                    </label>
+                    <select
+                      value={bankConfig.bankCode}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        setBankConfig({ ...bankConfig, bankCode: e.target.value });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-purple-400"
+                    >
+                      <option value="BIDV">BIDV (Ngân hàng TMCP Đầu tư và Phát triển Việt Nam)</option>
+                      <option value="VPBank">VPBank (Ngân hàng TMCP Việt Nam Thịnh Vượng)</option>
+                      <option value="MB">MBBank (Ngân hàng Quân Đội)</option>
+                      <option value="VCB">Vietcombank (Ngoại thương)</option>
+                      <option value="TCB">Techcombank (Kỹ thương)</option>
+                    </select>
                   </div>
-                </div>
 
-                {/* QR Image */}
-                <div className="w-64 h-64 sm:w-72 sm:h-72 rounded-2xl bg-white p-3 border-2 border-purple-400/80 shadow-2xl shadow-purple-500/20 overflow-hidden flex items-center justify-center transition-transform hover:scale-102">
-                  <img src="/qr-vpbank-crop.jpg" alt="VPBank QR Code" className="w-full h-full object-contain" />
-                </div>
+                  <div className="space-y-1.5">
+                    <label className="text-gray-300 font-semibold block">
+                      {adminLang === 'vi' ? 'Số Tài Khoản Nhận Tiền' : 'Account Number'}
+                    </label>
+                    <input
+                      type="text"
+                      value={bankConfig.accountNumber}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        setBankConfig({ ...bankConfig, accountNumber: e.target.value });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
 
-                {/* Beneficiary Header Text */}
-                <div className="space-y-1.5 w-full">
-                  <p className="text-base sm:text-lg font-mono font-extrabold text-white tracking-wide">
-                    VPBank • 39112082003 • LE HOANG ANH
-                  </p>
-                  <p className="text-xs text-gray-400 leading-relaxed max-w-sm mx-auto">
-                    {adminLang === 'vi'
-                      ? 'Khách hàng quét mã này trên ứng dụng ngân hàng bất kỳ sẽ tự động nhận diện đúng số tài khoản, tên chủ thụ hưởng LE HOANG ANH và cú pháp chuyển khoản.'
-                      : 'Scanning this code auto-populates exact account number, beneficiary LE HOANG ANH, and transfer memo.'}
-                  </p>
+                  <div className="space-y-1.5">
+                    <label className="text-gray-300 font-semibold block">
+                      {adminLang === 'vi' ? 'Tên Chủ Tài Khoản (Không dấu)' : 'Account Holder (Uppercase)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={bankConfig.accountHolder}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        setBankConfig({ ...bankConfig, accountHolder: e.target.value.toUpperCase() });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-gray-300 font-semibold block">
+                      Webhook Destination URL (PayOS / Vercel)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={`${webhookOrigin}/api/webhook/payos`}
+                        className="flex-1 bg-black/60 border border-purple-500/30 rounded-xl px-3 py-2.5 text-teal-300 font-mono text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(`${webhookOrigin}/api/webhook/payos`);
+                          showToast(adminLang === 'vi' ? 'Đã chép link Webhook URL!' : 'Webhook URL copied!');
+                        }}
+                        className="p-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-purple-200 cursor-pointer shrink-0"
+                        title="Copy Webhook URL"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Right Column: Bank Details & Pricing Configuration */}
-              <div className="lg:col-span-7 rounded-3xl bg-[#0e0722] border border-white/10 p-6 flex flex-col justify-between space-y-6">
-                {/* Bank Account Fields */}
-                <div className="space-y-4">
-                  <h4 className="text-xs font-bold text-gray-300 uppercase tracking-wider font-mono border-b border-white/10 pb-2">
-                    {adminLang === 'vi' ? 'Thông Tin Tài Khoản Thụ Hưởng' : 'Receiving Bank Details'}
-                  </h4>
+              {/* Pricing Configuration */}
+              <div className="space-y-4 pt-4 border-t border-white/10">
+                <h4 className="text-xs font-bold text-gray-300 uppercase tracking-wider font-mono">
+                  {adminLang === 'vi' ? 'Cấu Hình Giá Bán Gói Premium' : 'Premium Pricing Configuration'}
+                </h4>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div className="space-y-1.5">
-                      <label className="text-gray-300 font-semibold block">
-                        {adminLang === 'vi' ? 'Ngân Hàng Thụ Hưởng' : 'Receiving Bank'}
-                      </label>
-                      <select
-                        value={bankConfig.bankCode}
-                        onChange={(e) => setBankConfig({ ...bankConfig, bankCode: e.target.value })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white focus:outline-none focus:border-purple-400"
-                      >
-                        <option value="VPBank">VPBank (Ngân hàng TMCP Việt Nam Thịnh Vượng)</option>
-                        <option value="MB">MBBank (Ngân hàng Quân Đội)</option>
-                        <option value="VCB">Vietcombank (Ngoại thương)</option>
-                        <option value="TCB">Techcombank (Kỹ thương)</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-gray-300 font-semibold block">
-                        {adminLang === 'vi' ? 'Số Tài Khoản Nhận Tiền' : 'Account Number'}
-                      </label>
-                      <input
-                        type="text"
-                        value={bankConfig.accountNumber}
-                        onChange={(e) => setBankConfig({ ...bankConfig, accountNumber: e.target.value })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-gray-300 font-semibold block">
-                        {adminLang === 'vi' ? 'Tên Chủ Tài Khoản (Không dấu)' : 'Account Holder (Uppercase)'}
-                      </label>
-                      <input
-                        type="text"
-                        value={bankConfig.accountHolder}
-                        onChange={(e) => setBankConfig({ ...bankConfig, accountHolder: e.target.value.toUpperCase() })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-gray-300 font-semibold block">
-                        Webhook Destination URL (PayOS / Vercel)
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={`${webhookOrigin}/api/webhook/payos`}
-                          className="flex-1 bg-black/60 border border-purple-500/30 rounded-xl px-3 py-2.5 text-teal-300 font-mono text-[11px]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(`${webhookOrigin}/api/webhook/payos`);
-                            showToast(adminLang === 'vi' ? 'Đã chép link Webhook URL!' : 'Webhook URL copied!');
-                          }}
-                          className="p-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-purple-200 cursor-pointer shrink-0"
-                          title="Copy Webhook URL"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="space-y-1.5">
+                    <label className="text-gray-400 block">
+                      {adminLang === 'vi' ? 'Gói Tháng (VNĐ)' : 'Monthly Plan'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={bankConfig.monthlyPrice || ''}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        const val = e.target.value === '' ? 0 : Math.max(0, Math.floor(Number(e.target.value)));
+                        setBankConfig({ ...bankConfig, monthlyPrice: val });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-gray-400 block">
+                      {adminLang === 'vi' ? 'Gói 1 Năm (VNĐ)' : 'Yearly Plan'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={bankConfig.yearlyPrice || ''}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        const val = e.target.value === '' ? 0 : Math.max(0, Math.floor(Number(e.target.value)));
+                        setBankConfig({ ...bankConfig, yearlyPrice: val });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-gray-400 block">
+                      {adminLang === 'vi' ? 'Gói Trọn Đời (VNĐ)' : 'Lifetime Plan'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={bankConfig.lifetimePrice || ''}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        const val = e.target.value === '' ? 0 : Math.max(0, Math.floor(Number(e.target.value)));
+                        setBankConfig({ ...bankConfig, lifetimePrice: val });
+                      }}
+                      className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
+                    />
                   </div>
                 </div>
 
-                {/* Pricing Configuration */}
-                <div className="space-y-4 pt-4 border-t border-white/10">
-                  <h4 className="text-xs font-bold text-gray-300 uppercase tracking-wider font-mono">
-                    {adminLang === 'vi' ? 'Cấu Hình Giá Bán Gói Premium' : 'Premium Pricing Configuration'}
-                  </h4>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                    <div className="space-y-1.5">
-                      <label className="text-gray-400 block">
-                        {adminLang === 'vi' ? 'Gói Tháng (VNĐ)' : 'Monthly Plan'}
-                      </label>
-                      <input
-                        type="number"
-                        value={bankConfig.monthlyPrice}
-                        onChange={(e) => setBankConfig({ ...bankConfig, monthlyPrice: Number(e.target.value) })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-gray-400 block">
-                        {adminLang === 'vi' ? 'Gói 1 Năm (VNĐ)' : 'Yearly Plan'}
-                      </label>
-                      <input
-                        type="number"
-                        value={bankConfig.yearlyPrice}
-                        onChange={(e) => setBankConfig({ ...bankConfig, yearlyPrice: Number(e.target.value) })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-gray-400 block">
-                        {adminLang === 'vi' ? 'Gói Trọn Đời (VNĐ)' : 'Lifetime Plan'}
-                      </label>
-                      <input
-                        type="number"
-                        value={bankConfig.lifetimePrice}
-                        onChange={(e) => setBankConfig({ ...bankConfig, lifetimePrice: Number(e.target.value) })}
-                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white font-mono focus:outline-none focus:border-purple-400"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await runAdminAction('save_config', { bankConfig });
-                        if (res?.ok && res?.pricingConfig) {
-                          savePricingConfig(res.pricingConfig);
-                        }
-                        showToast(adminLang === 'vi' ? 'Đã lưu cấu hình tài khoản ngân hàng và cập nhật giá bán toàn hệ thống!' : 'Bank settings and system pricing saved successfully!');
-                      }}
-                      className="px-6 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs shadow-lg transition-all cursor-pointer"
-                    >
-                      {adminLang === 'vi' ? 'Lưu Cấu Hình' : 'Save Configuration'}
-                    </button>
-                  </div>
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        bankConfig.monthlyPrice <= 0 ||
+                        bankConfig.yearlyPrice <= 0 ||
+                        bankConfig.lifetimePrice <= 0
+                      ) {
+                        showToast(
+                          adminLang === 'vi'
+                            ? 'Giá bán các gói phải lớn hơn 0đ!'
+                            : 'All plan prices must be greater than 0!'
+                        );
+                        return;
+                      }
+                      const res = await runAdminAction('save_config', { bankConfig });
+                      if (res?.ok && res?.pricingConfig) {
+                        configDirtyRef.current = false;
+                        savePricingConfig(res.pricingConfig);
+                      }
+                      showToast(
+                        adminLang === 'vi'
+                          ? 'Đã lưu cấu hình tài khoản ngân hàng và cập nhật giá bán toàn hệ thống!'
+                          : 'Bank settings and system pricing saved successfully!'
+                      );
+                    }}
+                    className="px-6 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs shadow-lg transition-all cursor-pointer"
+                  >
+                    {adminLang === 'vi' ? 'Lưu Cấu Hình' : 'Save Configuration'}
+                  </button>
                 </div>
               </div>
             </div>
