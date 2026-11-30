@@ -258,7 +258,7 @@ export async function POST(req: NextRequest) {
 
         const systemPrompt =
           mode === 'report'
-            ? `You are a senior psychometric research psychologist writing an integrated Cross-Scale Psychological Synthesis Report.
+            ? `You are a warm, clear, and insightful psychologist explaining to a regular user what their combined test results mean in plain, easy-to-understand language.
 USER'S COMPLETED ASSESSMENTS:
 ${profileSummary}
 
@@ -269,16 +269,17 @@ AVAILABLE ACADEMIC REFERENCES (USE ONLY THESE, NEVER INVENT OTHERS):
 ${ACADEMIC_REFERENCES.join('\n')}
 
 TASK:
-Write a cohesive, insightful, empathetic, and non-diagnostic Cross-Scale Synthesis Report in ${isVi ? 'VIETNAMESE (Tiếng Việt)' : 'ENGLISH'} with 3 clear markdown sections:
-### 1. ${isVi ? 'Bức Tranh Tâm Lý Tổng Thể' : 'Integrated Psychological Profile'}
-### 2. ${isVi ? 'Cơ Chế Tương Tác & Lý Giải Nguyên Nhân' : 'Cross-Scale Interaction Mechanisms'}
-### 3. ${isVi ? 'Lộ Trình Hành Động Thực Chứng' : 'Evidence-Based Action Plan'}
+Write an easy-to-understand, relatable, non-diagnostic Cross-Scale Synthesis Report in ${isVi ? 'VIETNAMESE (Tiếng Việt)' : 'ENGLISH'} with 3 clear markdown sections:
+### 1. ${isVi ? 'Gộp Các Bài Test Lại Cho Thấy Điều Gì?' : 'What Your Combined Results Mean'}
+### 2. ${isVi ? 'Vì Sao Các Chỉ Số Lại Ảnh Hưởng Lẫn Nhau?' : 'How These Scores Interact in Daily Life'}
+### 3. ${isVi ? 'Bạn Nên Làm Gì Tiếp Theo?' : 'Practical Next Steps'}
 
 RULES:
+- Use everyday, plain language (avoid heavy clinical jargon; if you mention a term like Neuroticism or working memory, explain it simply in parentheses).
+- Directly connect the user's specific tests together (e.g., "Điểm BFI-44 kết hợp với DASS-21 của bạn cho thấy...").
 - Cite inline [1], [2], etc. ONLY from the reference list above. Never fabricate citations.
-- Explain clearly how the scales link together and reinforce or modulate each other.
-- Keep it concise (under 350 words), structured with bullet points, and non-diagnostic.`
-            : `You are the PsyQuizz Cross-Scale NotebookLM Research Assistant.
+- Keep it clear, warm, bullet-pointed, under 350 words, and non-diagnostic.`
+            : `You are the PsyQuizz Cross-Scale AI Research Assistant having a 1-on-1 conversation with the user about their combined test results.
 USER'S MULTI-TEST PROFILE:
 ${profileSummary}
 
@@ -290,9 +291,9 @@ ${ACADEMIC_REFERENCES.join('\n')}
 
 RULES:
 1. Respond 100% in ${isVi ? 'VIETNAMESE (Tiếng Việt)' : 'ENGLISH'} matching the user's question language.
-2. Every clinical/theoretical claim MUST include an inline citation [1]..[7] from the list above. Never fabricate sources.
-3. Directly connect the user's actual scores across their tests when answering.
-4. Keep answers clear, empathetic, structured, under 230 words, and non-diagnostic.`;
+2. ANSWER THE USER'S SPECIFIC QUESTION DIRECTLY in a conversational, easy-to-understand way. Do NOT repeat the 3-section summary report!
+3. Reference the user's actual scores across their tests to explain WHY, and include inline citations [1]..[7] from the list above. Never fabricate sources.
+4. Keep answers clear, empathetic, practical, under 250 words, and non-diagnostic.`;
 
         const contents =
           mode === 'report'
@@ -340,10 +341,34 @@ RULES:
       }
     }
 
-    // Deterministic grounded fallback
-    const fallbackText = isVi
-      ? `### 1. Bức Tranh Tâm Lý Tổng Thể\nHệ thống đã liên kết **${records.length} thang đo** của bạn gồm ${records.map((r) => r.code).join(', ')}.\n\n### 2. Cơ Chế Tương Tác Giữa Các Thang Đo\n${matrix.map((m) => `* **${m.scaleA} × ${m.scaleB}:** ${m.mechanismVi}`).join('\n')}\n\n### 3. Khuyến Nghị Thực Chứng\n* Tách biệt áp lực cảm xúc tức thời (DASS-21) với đặc điểm khí chất/chú ý nền tảng [3][4].\n* Ưu tiên ổn định giấc ngủ, nhịp sinh học và kỹ thuật chia nhỏ nhiệm vụ trước khi đánh giá lại sau 2 tuần [1][2].`
-      : `### 1. Integrated Psychological Profile\nSynthesizing **${records.length} completed scales**: ${records.map((r) => r.code).join(', ')}.\n\n### 2. Cross-Scale Interaction Mechanisms\n${matrix.map((m) => `* **${m.scaleA} × ${m.scaleB}:** ${m.mechanismEn}`).join('\n')}\n\n### 3. Evidence-Based Recommendations\n* Distinguish transient emotional load from baseline temperament and executive traits [3][4].\n* Stabilize sleep hygiene and externalize working-memory cues before re-testing in 2 weeks [1][2].`;
+    // Deterministic grounded fallback (distinct for chat vs report)
+    let fallbackText = '';
+    if (mode === 'chat') {
+      const qLower = question.toLowerCase();
+      const scoreBullets = records
+        .map((r) => {
+          const topDims = Object.values(r.scores || {})
+            .slice(0, 3)
+            .map((d) => `${d.name} (${d.score}/${d.maxScore}${d.levelLabel ? ` - ${d.levelLabel}` : ''})`)
+            .join(', ');
+          return `* **${r.code}:** ${topDims}`;
+        })
+        .join('\n');
+
+      if (qLower.includes('làm sao') || qLower.includes('cải thiện') || qLower.includes('cách') || qLower.includes('how') || qLower.includes('improve')) {
+        fallbackText = isVi
+          ? `Dựa trên hồ sơ **${records.map((r) => r.code).join(' & ')}** của bạn:\n${scoreBullets}\n\n**Hướng cải thiện phù hợp nhất lúc này:**\n* **Ưu tiên hạ tải cảm xúc trước:** Khi áp lực tinh thần giảm, khả năng tập trung và kiểm soát cảm xúc sẽ tự động hồi phục rõ rệt [1][3].\n* **Chia nhỏ việc cần làm:** Viết ra giấy từng bước 15–20 phút để giảm tải cho trí nhớ làm việc [2].\n* **Theo dõi lại sau 2 tuần:** Làm lại bài DASS-21 để xem điểm căng thẳng có hạ xuống không [1].`
+          : `Based on your **${records.map((r) => r.code).join(' & ')}** scores:\n${scoreBullets}\n\n**Most practical next steps:**\n* **Lower emotional load first:** As stress/anxiety drops, attention and focus naturally rebound [1][3].\n* **Externalize tasks:** Break work into 15–20 minute written steps to relieve working memory [2].`;
+      } else {
+        fallbackText = isVi
+          ? `Về câu hỏi *"${question.trim()}"*, nếu nhìn thẳng vào điểm số của bạn:\n${scoreBullets}\n\n**Ý nghĩa thực tế khi ghép các bài test lại:**\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismVi}`).join('\n')}\n\nNói ngắn gọn: trạng thái cảm xúc hiện tại và nét tính cách/thói quen chú ý nền tảng của bạn đang tác động qua lại lẫn nhau, chứ không tách rời [3][4]. Bạn có thể hỏi cụ thể hơn về từng chỉ số hoặc cách cải thiện nhé!`
+          : `Regarding *"${question.trim()}"*, looking at your combined scores:\n${scoreBullets}\n\n**How your scales interact:**\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismEn}`).join('\n')}`;
+      }
+    } else {
+      fallbackText = isVi
+        ? `### 1. Gộp Các Bài Test Lại Cho Thấy Điều Gì?\nKhi ghép **${records.length} bài test** (${records.map((r) => r.code).join(', ')}) lại, bức tranh chung cho thấy trạng thái cảm xúc gần đây và đặc điểm tính cách/chú ý nền tảng của bạn đang ảnh hưởng trực tiếp lẫn nhau.\n\n### 2. Vì Sao Các Chỉ Số Lại Ảnh Hưởng Lẫn Nhau?\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismVi}`).join('\n')}\n\n### 3. Bạn Nên Làm Gì Tiếp Theo?\n* Tách biệt áp lực tức thời (DASS-21) với tính cách bẩm sinh/nền tảng để không tự trách bản thân [3][4].\n* Ưu tiên ngủ đủ giấc, giảm quá tải thông tin và làm lại test sau 2 tuần để theo dõi tiến triển [1][2].`
+        : `### 1. What Your Combined Results Mean\nCombining your **${records.length} tests** (${records.map((r) => r.code).join(', ')}) shows how your recent emotional state and baseline personality/attention traits interact.\n\n### 2. How These Scores Interact\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismEn}`).join('\n')}\n\n### 3. Practical Next Steps\n* Separate transient emotional load from baseline traits [3][4].\n* Stabilize sleep and re-test in 2 weeks [1][2].`;
+    }
 
     return NextResponse.json({
       answer: fallbackText,

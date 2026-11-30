@@ -351,50 +351,6 @@ export default function CrossScaleReportModal({
             </div>
           ) : (
             <>
-              {/* 0. Visual Cross-Scale Dimension Overview Chart */}
-              <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-teal-300 font-mono">
-                    {isVi ? 'Biểu Đồ Đối Chiếu Các Thang Đo' : 'Cross-Scale Dimension Comparison'}
-                  </h3>
-                  <span className="text-[11px] text-gray-400 font-mono">
-                    {records.length} {isVi ? 'bài test' : 'assessments'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {records.map((rec) => (
-                    <div key={rec.id} className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold text-white">{rec.code}</span>
-                        <span className="text-[10px] text-gray-400 truncate max-w-[180px]">{rec.assessmentName}</span>
-                      </div>
-                      <div className="space-y-2">
-                        {Object.values(rec.scores).map((dim) => {
-                          const pct = dim.maxScore > 0 ? Math.min(100, Math.round((dim.score / dim.maxScore) * 100)) : 0;
-                          const barColor = dim.levelColor || (pct >= 65 ? '#f43f5e' : pct >= 40 ? '#f59e0b' : '#2dd4bf');
-                          return (
-                            <div key={dim.id} className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span className="text-gray-300 truncate pr-2">{dim.name}</span>
-                                <span className="font-mono font-bold text-white shrink-0">
-                                  {dim.score}/{dim.maxScore} ({pct}%)
-                                </span>
-                              </div>
-                              <div className="w-full h-2 rounded-full bg-black/60 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full transition-all duration-500"
-                                  style={{ width: `${pct}%`, backgroundColor: barColor }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* 1. Psychological Correlation Matrix */}
               {matrix.length > 0 && (
                 <div className="space-y-3">
