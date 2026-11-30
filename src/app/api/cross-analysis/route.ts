@@ -295,33 +295,62 @@ RULES:
 3. Reference the user's actual scores across their tests to explain WHY, and include inline citations [1]..[7] from the list above. Never fabricate sources.
 4. Keep answers clear, empathetic, practical, under 250 words, and non-diagnostic.`;
 
+        // Build strictly alternating Gemini contents starting with 'user' (avoiding duplicate trailing question)
+        const buildChatContents = () => {
+          const rawHist = Array.isArray(history) ? history.slice(-8) : [];
+          const cleaned: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+          for (const h of rawHist) {
+            const text = String(h?.content || '').trim();
+            if (!text) continue;
+            const role: 'user' | 'model' = h.role === 'assistant' || h.role === 'model' ? 'model' : 'user';
+            // Must start with 'user'
+            if (cleaned.length === 0 && role === 'model') continue;
+            // Avoid consecutive same-role messages
+            if (cleaned.length > 0 && cleaned[cleaned.length - 1].role === role) {
+              cleaned[cleaned.length - 1].parts[0].text += `\n${text}`;
+            } else {
+              cleaned.push({ role, parts: [{ text }] });
+            }
+          }
+          // Remove trailing user message if it already matches current question
+          if (
+            cleaned.length > 0 &&
+            cleaned[cleaned.length - 1].role === 'user' &&
+            cleaned[cleaned.length - 1].parts[0].text.trim() === question.trim()
+          ) {
+            cleaned.pop();
+          }
+          cleaned.push({ role: 'user', parts: [{ text: question }] });
+          return cleaned;
+        };
+
         const contents =
           mode === 'report'
             ? [{ role: 'user', parts: [{ text: isVi ? 'Hãy tổng hợp báo cáo phân tích chéo cho hồ sơ của tôi.' : 'Generate my cross-scale psychological synthesis report.' }] }]
-            : [
-                ...(Array.isArray(history) ? history : []).slice(-6).map((h) => ({
-                  role: h.role === 'assistant' ? 'model' : 'user',
-                  parts: [{ text: h.content }]
-                })),
-                { role: 'user', parts: [{ text: question }] }
-              ];
+            : buildChatContents();
 
-        const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents,
-              generationConfig: {
-                temperature: 0.3,
-                maxOutputTokens: 4096,
-                thinkingConfig: { thinkingBudget: 0 }
-              }
-            })
-          }
-        );
+        const callGemini = async (targetModel: string) =>
+          fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                contents,
+                generationConfig: {
+                  temperature: mode === 'chat' ? 0.5 : 0.3,
+                  maxOutputTokens: 4096
+                }
+              })
+            }
+          );
+
+        let geminiRes = await callGemini(modelName);
+        if (!geminiRes.ok && modelName !== 'gemini-2.5-flash') {
+          console.error('[Cross-Analysis] Primary model failed:', modelName, geminiRes.status);
+          geminiRes = await callGemini('gemini-2.5-flash');
+        }
 
         if (geminiRes.ok) {
           const gData = await geminiRes.json();
@@ -335,6 +364,8 @@ RULES:
               isPlus
             });
           }
+        } else {
+          console.error('[Cross-Analysis] Gemini API error:', geminiRes.status, await geminiRes.text());
         }
       } catch (err) {
         console.error('[Cross-Analysis] Gemini fallback:', err);

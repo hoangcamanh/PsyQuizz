@@ -549,6 +549,25 @@ export function queryAssessmentKnowledge(
   }
 
   // 7. General synthesized answer grounded in foundational theory
+  if (locale === 'vi') {
+    let viText = `### Giải Thích Dựa Trên Kết Quả & Tài Liệu Khoa Học\n\n`;
+    if (userResultsSummary) {
+      viText += `📌 **Hồ sơ điểm của bạn:** ${userResultsSummary}\n\n`;
+    }
+    viText += `Dựa trên tài liệu gốc **${kb.canonicalSource}** (*${kb.academicCitation}*):\n\n` +
+      `* **Ý nghĩa điểm số:** Điểm cao phản ánh mức độ căng thẳng/triệu chứng mà bạn đang trải qua gần đây (không phải "lỗi" hay chẩn đoán bệnh lý vĩnh viễn).\n` +
+      `* **Khuyến nghị thực chứng:** Hãy ưu tiên nghỉ ngơi, điều chỉnh nhịp sinh học, chia nhỏ áp lực hàng ngày và theo dõi lại sau 2 tuần.\n\n` +
+      `*Lưu ý: Kết quả mang tính tự chiêm nghiệm, hãy tham vấn chuyên gia tâm lý/bác sĩ nếu tình trạng kéo dài.*\n` +
+      `[Nguồn: ${kb.academicCitation}]`;
+
+    return {
+      answer: viText,
+      source: kb.canonicalSource,
+      citation: kb.academicCitation,
+      tags: ['Tổng hợp học thuật', 'Dựa trên y văn']
+    };
+  }
+
   let responseText = `### Psychological Insight & Literature Guidance\n\n` +
     `Grounded in **${kb.canonicalSource}** (*${kb.academicCitation}*):\n\n` +
     `**Core Theoretical Framework:**\n${kb.foundationalTheory}\n\n`;

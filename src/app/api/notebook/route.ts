@@ -86,31 +86,56 @@ ${langDirective}
 8. Always end with a citation on its own line: "[Source: ${kb?.academicCitation || 'Psychological Literature'}]".
 9. Keep answers structured, insightful, and under 250 words.`;
 
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
-                    {
-                      text: `${systemPrompt}\n\nUser Question: ${question}`
-                    }
-                  ]
-                }
-              ],
-              generationConfig: {
-                temperature: 0.2, // Low temperature for high factual accuracy
-                maxOutputTokens: 2048
+        const callGemini = async (targetModel: string) => {
+          const cleanedHistory: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+          if (Array.isArray(history)) {
+            for (const h of history.slice(-8)) {
+              const txt = String(h?.content || '').trim();
+              if (!txt) continue;
+              const role: 'user' | 'model' = h.role === 'assistant' || h.role === 'model' ? 'model' : 'user';
+              if (cleanedHistory.length === 0 && role === 'model') continue;
+              if (cleanedHistory.length > 0 && cleanedHistory[cleanedHistory.length - 1].role === role) {
+                cleanedHistory[cleanedHistory.length - 1].parts[0].text += `\n${txt}`;
+              } else {
+                cleanedHistory.push({ role, parts: [{ text: txt }] });
               }
-            })
+            }
           }
-        );
+          if (
+            cleanedHistory.length > 0 &&
+            cleanedHistory[cleanedHistory.length - 1].role === 'user' &&
+            cleanedHistory[cleanedHistory.length - 1].parts[0].text.trim() === String(question).trim()
+          ) {
+            cleanedHistory.pop();
+          }
+          cleanedHistory.push({ role: 'user', parts: [{ text: String(question) }] });
 
-        if (response.ok) {
+          return fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                contents: cleanedHistory,
+                generationConfig: {
+                  temperature: 0.35,
+                  maxOutputTokens: 2048
+                }
+              })
+            }
+          );
+        };
+
+        let response = await callGemini(modelName);
+        if (!response.ok && modelName !== 'gemini-2.5-flash') {
+          console.warn('[Notebook] Primary model failed:', modelName, response.status);
+          response = await callGemini('gemini-2.5-flash');
+        }
+
+        if (!response.ok) {
+          console.warn('[Notebook] Gemini API error:', response.status, await response.text());
+        } else {
           const data = await response.json();
           const parts = data.candidates?.[0]?.content?.parts || [];
           const textPart = parts.find((p: any) => p.text && typeof p.text === 'string' && p.text.trim().length > 0);
