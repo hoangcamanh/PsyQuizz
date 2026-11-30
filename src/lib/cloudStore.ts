@@ -120,6 +120,10 @@ export function getSystemReadiness() {
         (process.env.PAYOS_API_KEY || '').trim() &&
         (process.env.PAYOS_CHECKSUM_KEY || '').trim()
     ),
+    geminiConfigured: Boolean(
+      (process.env.GEMINI_API_KEY || '').trim() &&
+        (process.env.GEMINI_API_KEY || '').trim() !== 'your-gemini-api-key'
+    ),
     usingCustomPin: Boolean((process.env.ADMIN_PIN || '').trim())
   };
 }
