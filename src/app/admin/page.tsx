@@ -67,6 +67,7 @@ export default function AdminDashboardPage() {
   const [readiness, setReadiness] = useState<{
     cloudConfigured: boolean;
     payosConfigured: boolean;
+    geminiConfigured?: boolean;
     usingCustomPin: boolean;
   } | null>(null);
   const [webhookOrigin, setWebhookOrigin] = useState<string>('https://psyquizz-six.vercel.app');
@@ -1499,6 +1500,18 @@ export default function AdminDashboardPage() {
                     {readiness.payosConfigured
                       ? (adminLang === 'vi' ? '● PayOS Đã Kết Nối' : '● PayOS Connected')
                       : (adminLang === 'vi' ? '○ Chưa cài PAYOS Keys' : '○ Missing PAYOS Keys')}
+                  </span>
+
+                  <span
+                    className={`px-3 py-1 rounded-full border font-bold ${
+                      readiness.geminiConfigured
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    }`}
+                  >
+                    {readiness.geminiConfigured
+                      ? (adminLang === 'vi' ? '● Gemini AI Sẵn Sàng' : '● Gemini AI Ready')
+                      : (adminLang === 'vi' ? '○ Chưa cài GEMINI_API_KEY' : '○ Missing GEMINI_API_KEY')}
                   </span>
                 </div>
               )}
