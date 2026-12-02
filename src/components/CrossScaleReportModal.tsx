@@ -255,7 +255,7 @@ export default function CrossScaleReportModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-4xl my-auto bg-gradient-to-b from-[#160d2e] to-[#0b0618] border border-purple-500/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-[96vw] xl:max-w-[1400px] my-auto bg-gradient-to-b from-[#160d2e] to-[#0b0618] border border-purple-500/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] max-h-[92vh]"
       >
         {/* Header */}
         <div className="px-6 py-4 bg-[#1b0f38] border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
@@ -310,34 +310,36 @@ export default function CrossScaleReportModal({
           </div>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 [scrollbar-width:thin]">
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto lg:overflow-hidden p-5 sm:p-6 [scrollbar-width:thin]">
           {!isPlus ? (
-            <div className="py-12 px-6 flex flex-col items-center justify-center text-center space-y-4 rounded-2xl bg-black/40 border border-amber-500/30">
-              <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300">
-                <Lock className="w-8 h-8" />
+            <div className="h-full flex items-center justify-center">
+              <div className="py-12 px-6 flex flex-col items-center justify-center text-center space-y-4 rounded-2xl bg-black/40 border border-amber-500/30 max-w-lg">
+                <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                  <Lock className="w-8 h-8" />
+                </div>
+                <div className="space-y-1.5 max-w-md">
+                  <h3 className="text-lg font-extrabold text-white">
+                    {isVi ? 'Tính năng dành riêng cho PsyQuizz Plus' : 'Exclusive to PsyQuizz Plus'}
+                  </h3>
+                  <p className="text-xs text-gray-300 leading-relaxed">
+                    {isVi
+                      ? 'Chỉ tài khoản đã nâng cấp PsyQuizz Plus mới có thể tạo Báo cáo Phân tích Chéo đa thang đo, xem Ma trận Tương quan Tâm lý học và hỏi đáp trực tiếp với NotebookLM.'
+                      : 'Upgrade to PsyQuizz Plus to unlock Cross-Scale Psychological Synthesis, the Correlation Matrix, and interactive NotebookLM Q&A.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeModal(true)}
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-purple-600 to-teal-500 hover:opacity-95 text-white font-bold text-xs shadow-lg flex items-center gap-2 cursor-pointer"
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>{isVi ? 'Nâng cấp PsyQuizz Plus ngay' : 'Upgrade to PsyQuizz Plus'}</span>
+                </button>
               </div>
-              <div className="space-y-1.5 max-w-md">
-                <h3 className="text-lg font-extrabold text-white">
-                  {isVi ? 'Tính năng dành riêng cho PsyQuizz Plus' : 'Exclusive to PsyQuizz Plus'}
-                </h3>
-                <p className="text-xs text-gray-300 leading-relaxed">
-                  {isVi
-                    ? 'Chỉ tài khoản đã nâng cấp PsyQuizz Plus mới có thể tạo Báo cáo Phân tích Chéo đa thang đo, xem Ma trận Tương quan Tâm lý học và hỏi đáp trực tiếp với NotebookLM.'
-                    : 'Upgrade to PsyQuizz Plus to unlock Cross-Scale Psychological Synthesis, the Correlation Matrix, and interactive NotebookLM Q&A.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowUpgradeModal(true)}
-                className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-purple-600 to-teal-500 hover:opacity-95 text-white font-bold text-xs shadow-lg flex items-center gap-2 cursor-pointer"
-              >
-                <Crown className="w-4 h-4" />
-                <span>{isVi ? 'Nâng cấp PsyQuizz Plus ngay' : 'Upgrade to PsyQuizz Plus'}</span>
-              </button>
             </div>
           ) : loadingReport ? (
-            <div className="py-16 flex flex-col items-center justify-center text-center space-y-3">
+            <div className="h-full py-16 flex flex-col items-center justify-center text-center space-y-3">
               <Loader2 className="w-8 h-8 text-brand-teal animate-spin" />
               <p className="text-sm text-gray-300 font-medium">
                 {isVi
@@ -350,7 +352,9 @@ export default function CrossScaleReportModal({
               {errorMsg}
             </div>
           ) : (
-            <>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:h-full">
+              {/* Left Column: Correlation Matrix + Synthesized Report */}
+              <div className="lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-2 space-y-6 [scrollbar-width:thin]">
               {/* 1. Psychological Correlation Matrix */}
               {matrix.length > 0 && (
                 <div className="space-y-3">
@@ -437,29 +441,31 @@ export default function CrossScaleReportModal({
                 )}
               </div>
 
-              {/* 3. Embedded NotebookLM Cross-Scale Assistant */}
-              <div className="rounded-2xl bg-black/50 border border-teal-500/30 overflow-hidden flex flex-col">
-                <div className="px-4 py-3 bg-[#101c24]/80 border-b border-white/10 flex items-center justify-between">
+              </div>
+
+              {/* Right Column: Wide & Tall Embedded NotebookLM Cross-Scale Assistant */}
+              <div className="lg:col-span-5 lg:h-full rounded-2xl bg-black/50 border border-teal-500/30 overflow-hidden flex flex-col min-h-[440px]">
+                <div className="px-4 py-3.5 bg-[#101c24]/90 border-b border-white/10 flex items-center justify-between shrink-0">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-brand-teal" />
-                    <span className="text-xs font-bold text-white">
+                    <span className="text-xs sm:text-sm font-bold text-white">
                       {isVi ? 'Hỏi NotebookLM về Báo Cáo Chéo này' : 'Ask NotebookLM about this Cross-Scale Report'}
                     </span>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-300 flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30">
+                  <span className="text-[10px] font-mono text-amber-300 flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 shrink-0">
                     <Crown className="w-3 h-3" />
                     Plus Unlimited
                   </span>
                 </div>
 
-                <div className="p-4 space-y-3 max-h-64 overflow-y-auto [scrollbar-width:thin]">
+                <div className="flex-1 p-4 sm:p-5 space-y-3.5 overflow-y-auto [scrollbar-width:thin]">
                   {messages.map((m, idx) => (
                     <div
                       key={idx}
                       className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                        className={`max-w-[92%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed ${
                           m.role === 'user'
                             ? 'bg-purple-600/40 border border-purple-400/40 text-white'
                             : 'bg-white/[0.05] border border-white/10 text-gray-200'
@@ -478,29 +484,29 @@ export default function CrossScaleReportModal({
                   <div ref={chatEndRef} />
                 </div>
 
-                <form onSubmit={handleAskNotebook} className="p-3 border-t border-white/10 flex items-center gap-2">
+                <form onSubmit={handleAskNotebook} className="p-3.5 border-t border-white/10 flex items-center gap-2 shrink-0 bg-black/40">
                   <input
                     type="text"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder={
                       isVi
-                        ? 'Hỏi về mối liên hệ giữa các bài test của bạn (ví dụ: Stress có làm tăng điểm ADHD không?)...'
+                        ? 'Hỏi về mối liên hệ giữa các bài test của bạn...'
                         : 'Ask how your test scores connect...'
                     }
-                    className="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-teal-400"
+                    className="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-400"
                   />
                   <button
                     type="submit"
                     disabled={chatLoading || !input.trim()}
-                    className="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs flex items-center gap-1.5 disabled:opacity-40 cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{isVi ? 'Hỏi' : 'Ask'}</span>
                   </button>
                 </form>
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>

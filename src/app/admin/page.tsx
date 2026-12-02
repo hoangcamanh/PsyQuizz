@@ -100,6 +100,9 @@ export default function AdminDashboardPage() {
   const [liveData, setLiveData] = useState<RealtimeAnalyticsData>(() => getLiveAnalytics());
   const [bankConfig, setBankConfig] = useState<BankingGatewayConfig>(INITIAL_BANK_CONFIG);
   const configDirtyRef = React.useRef<boolean>(false);
+  const outflowsDirtyRef = React.useRef<boolean>(false);
+  const outflowSaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showFunnelChart, setShowFunnelChart] = useState<boolean>(false);
   const [transactions, setTransactions] = useState<BankTransaction[]>(INITIAL_TRANSACTIONS);
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>(INITIAL_SUBSCRIBERS);
   const [freeAccounts, setFreeAccounts] = useState<
@@ -198,7 +201,7 @@ export default function AdminDashboardPage() {
       if (data.bankConfig && !configDirtyRef.current) setBankConfig(data.bankConfig);
       if (data.pricingConfig) savePricingConfig(data.pricingConfig);
       if (data.readiness) setReadiness(data.readiness);
-      if (data.outflows) {
+      if (data.outflows && !outflowsDirtyRef.current) {
         setAiTokensCost(Number(data.outflows.aiTokensCost) || 0);
         setHostingCost(Number(data.outflows.hostingCost) || 0);
       }
@@ -357,6 +360,37 @@ export default function AdminDashboardPage() {
   const yearlyCount = yearlyTxns.length;
   const yearlyAmount = yearlyTxns.reduce((sum, t) => sum + t.amount, 0);
 
+
+  const updateOutflow = (field: 'ai' | 'hosting', rawValue: string) => {
+    const cleaned = rawValue === '' ? 0 : Math.max(0, Math.floor(Number(rawValue) || 0));
+    outflowsDirtyRef.current = true;
+
+    const nextAi = field === 'ai' ? cleaned : aiTokensCost;
+    const nextHosting = field === 'hosting' ? cleaned : hostingCost;
+
+    if (field === 'ai') {
+      setAiTokensCost(cleaned);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('psyquizz_admin_outflow_ai', String(cleaned));
+      }
+    } else {
+      setHostingCost(cleaned);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('psyquizz_admin_outflow_hosting', String(cleaned));
+      }
+    }
+
+    if (outflowSaveTimerRef.current) {
+      clearTimeout(outflowSaveTimerRef.current);
+    }
+    outflowSaveTimerRef.current = setTimeout(async () => {
+      await runAdminAction('save_outflows', {
+        aiTokensCost: nextAi,
+        hostingCost: nextHosting
+      });
+      outflowsDirtyRef.current = false;
+    }, 500);
+  };
 
   // Handle Simulate Bank Webhook Event via Server Cloud Store
   const handleSimulatePayment = async () => {
@@ -554,7 +588,7 @@ export default function AdminDashboardPage() {
       </header>
 
       {/* Main Layout Body */}
-      <div className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-8">
+      <div className="flex-1 max-w-[1440px] mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-8">
         {/* ============================================================== */}
         {/* TAB 1: FINANCIAL OVERVIEW & CASHFLOW */}
         {/* ============================================================== */}
@@ -566,7 +600,7 @@ export default function AdminDashboardPage() {
               <div className="p-5 rounded-3xl bg-[#12082b] border border-emerald-500/30 relative overflow-hidden space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-400 font-semibold">
-                    {adminLang === 'vi' ? 'Doanh Thu Thuần (Inflow)' : 'Gross Inflow'}
+                    {adminLang === 'vi' ? 'Doanh Thu Thuần' : 'Gross Inflow'}
                   </span>
                   <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400">
                     <TrendingUp className="w-4 h-4" />
@@ -588,7 +622,7 @@ export default function AdminDashboardPage() {
               <div className="p-5 rounded-3xl bg-[#12082b] border border-purple-500/30 relative overflow-hidden space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-400 font-semibold">
-                    {adminLang === 'vi' ? 'Hoa Hồng Affiliate' : 'Affiliate Commission'}
+                    {adminLang === 'vi' ? 'Hoa Hồng Tiếp Thị Liên Kết' : 'Affiliate Commission'}
                   </span>
                   <div className="p-2 rounded-xl bg-purple-500/20 text-purple-400">
                     <ShoppingBag className="w-4 h-4" />
@@ -608,7 +642,7 @@ export default function AdminDashboardPage() {
               <div className="p-5 rounded-3xl bg-[#12082b] border border-rose-500/30 relative overflow-hidden space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-400 font-semibold">
-                    {adminLang === 'vi' ? 'Chi Phí Vận Hành (Outflow)' : 'Operational Costs'}
+                    {adminLang === 'vi' ? 'Chi Phí Vận Hành' : 'Operational Costs'}
                   </span>
                   <div className="p-2 rounded-xl bg-rose-500/20 text-rose-400">
                     <TrendingDown className="w-4 h-4" />
@@ -628,7 +662,7 @@ export default function AdminDashboardPage() {
               <div className="p-5 rounded-3xl bg-[#12082b] border border-teal-500/30 relative overflow-hidden space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-400 font-semibold">
-                    {adminLang === 'vi' ? 'Lợi Nhuận Ròng (Net Profit)' : 'Net Profit'}
+                    {adminLang === 'vi' ? 'Lợi Nhuận Ròng' : 'Net Profit'}
                   </span>
                   <div className="p-2 rounded-xl bg-teal-500/20 text-teal-300">
                     <DollarSign className="w-4 h-4" />
@@ -654,7 +688,7 @@ export default function AdminDashboardPage() {
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                    <span>{adminLang === 'vi' ? 'Dòng Tiền Vào Chi Tiết (Inflows)' : 'Detailed Inflows'}</span>
+                    <span>{adminLang === 'vi' ? 'Dòng Tiền Vào Chi Tiết' : 'Detailed Inflows'}</span>
                   </h3>
                   <span className="text-xs font-mono text-emerald-400 font-bold">
                     +{financialSummary.totalRevenue.toLocaleString()} đ
@@ -689,7 +723,7 @@ export default function AdminDashboardPage() {
                   <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
                     <div>
                       <span className="font-bold text-white block">
-                        {adminLang === 'vi' ? 'Hoa Hồng Tiếp Thị Liên Kết (Affiliate)' : 'Affiliate Commissions'}
+                        {adminLang === 'vi' ? 'Hoa Hồng Tiếp Thị Liên Kết' : 'Affiliate Commissions'}
                       </span>
                       <span className="text-gray-400 text-[11px]">Shopee, Tiki, Lazada</span>
                     </div>
@@ -704,7 +738,7 @@ export default function AdminDashboardPage() {
                   <div>
                     <h3 className="text-base font-bold text-white flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
-                      <span>{adminLang === 'vi' ? 'Chi Phí Vận Hành Dự Tính (Outflows)' : 'Operational Outflows (Costs)'}</span>
+                      <span>{adminLang === 'vi' ? 'Chi Phí Vận Hành Dự Tính' : 'Operational Outflows'}</span>
                     </h3>
                     <p className="text-[11px] text-gray-400 mt-0.5">
                       {adminLang === 'vi' ? 'Admin có thể tự điền các khoản chi phí bên dưới' : 'Admin can manually adjust operating cost inputs below'}
@@ -721,7 +755,7 @@ export default function AdminDashboardPage() {
                     <div className="flex-1">
                       <span className="font-bold text-white block">Gemini / OpenAI API Token</span>
                       <span className="text-gray-400 text-[11px]">
-                        {adminLang === 'vi' ? 'Chi phí gọi AI phân tích học thuật (tự điền)' : 'AI API Token consumption (manual input)'}
+                        {adminLang === 'vi' ? 'Chi phí gọi AI phân tích học thuật' : 'AI API Token consumption'}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -729,15 +763,9 @@ export default function AdminDashboardPage() {
                         type="number"
                         min="0"
                         step="10000"
-                        value={aiTokensCost}
-                        onChange={(e) => {
-                          const val = Math.max(0, Number(e.target.value));
-                          setAiTokensCost(val);
-                          if (typeof window !== 'undefined') {
-                            localStorage.setItem('psyquizz_admin_outflow_ai', String(val));
-                          }
-                          runAdminAction('save_outflows', { aiTokensCost: val, hostingCost });
-                        }}
+                        placeholder="0"
+                        value={aiTokensCost === 0 ? '' : aiTokensCost}
+                        onChange={(e) => updateOutflow('ai', e.target.value)}
                         className="w-28 px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 text-right font-mono text-rose-300 font-bold text-xs focus:outline-none focus:border-purple-400"
                       />
                       <span className="text-gray-400 font-mono">đ</span>
@@ -748,10 +776,10 @@ export default function AdminDashboardPage() {
                   <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-between gap-4">
                     <div className="flex-1">
                       <span className="font-bold text-white block">
-                        {adminLang === 'vi' ? 'Hạ Tầng Cloud & Domain (Vercel)' : 'Cloud Hosting & Domain (Vercel)'}
+                        {adminLang === 'vi' ? 'Hạ Tầng Cloud & Tên Miền (Vercel)' : 'Cloud Hosting & Domain (Vercel)'}
                       </span>
                       <span className="text-gray-400 text-[11px]">
-                        {adminLang === 'vi' ? 'Băng thông & Serverless (tự điền)' : 'Server & bandwidth (manual input)'}
+                        {adminLang === 'vi' ? 'Băng thông & Serverless' : 'Server & bandwidth'}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -759,15 +787,9 @@ export default function AdminDashboardPage() {
                         type="number"
                         min="0"
                         step="10000"
-                        value={hostingCost}
-                        onChange={(e) => {
-                          const val = Math.max(0, Number(e.target.value));
-                          setHostingCost(val);
-                          if (typeof window !== 'undefined') {
-                            localStorage.setItem('psyquizz_admin_outflow_hosting', String(val));
-                          }
-                          runAdminAction('save_outflows', { aiTokensCost, hostingCost: val });
-                        }}
+                        placeholder="0"
+                        value={hostingCost === 0 ? '' : hostingCost}
+                        onChange={(e) => updateOutflow('hosting', e.target.value)}
                         className="w-28 px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 text-right font-mono text-rose-300 font-bold text-xs focus:outline-none focus:border-purple-400"
                       />
                       <span className="text-gray-400 font-mono">đ</span>
@@ -793,7 +815,7 @@ export default function AdminDashboardPage() {
                   <div className="p-3 rounded-2xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-between">
                     <div>
                       <span className="font-bold text-teal-300 block">
-                        {adminLang === 'vi' ? 'Dòng Tiền Tự Do (Free Cash Flow)' : 'Free Cash Flow / Net Profit'}
+                        {adminLang === 'vi' ? 'Dòng Tiền Tự Do' : 'Free Cash Flow'}
                       </span>
                       <span className="text-gray-400 text-[11px]">
                         {adminLang === 'vi' ? 'Doanh Thu - Tổng Chi Phí' : 'Total Revenue - Outflows'}
@@ -853,18 +875,18 @@ export default function AdminDashboardPage() {
             {/* Transactions Table */}
             <div className="rounded-3xl bg-[#0e0722] border border-white/10 overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-xs min-w-[980px]">
                   <thead className="bg-white/5 border-b border-white/10 text-gray-400 font-mono">
                     <tr>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'MÃ ĐƠN / REF' : 'ORDER ID / REF'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'NGÂN HÀNG' : 'BANK'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'SỐ TIỀN' : 'AMOUNT'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'NỘI DUNG CHUYỂN KHOẢN' : 'TRANSFER MEMO'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'KHÓA ẨN DANH NHẬN' : 'RECIPIENT ANONYMOUS KEY'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'GÓI' : 'PLAN'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'TRẠNG THÁI' : 'STATUS'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'THỜI GIAN' : 'TIMESTAMP'}</th>
-                      <th className="py-3.5 px-4 text-right">{adminLang === 'vi' ? 'THAO TÁC' : 'ACTION'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'MÃ ĐƠN / REF' : 'ORDER ID / REF'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'NGÂN HÀNG' : 'BANK'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'SỐ TIỀN' : 'AMOUNT'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'NỘI DUNG CHUYỂN KHOẢN' : 'TRANSFER MEMO'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'KHÓA ẨN DANH NHẬN' : 'RECIPIENT KEY'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'GÓI' : 'PLAN'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'TRẠNG THÁI' : 'STATUS'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'THỜI GIAN' : 'TIMESTAMP'}</th>
+                      <th className="py-3.5 px-4 text-right whitespace-nowrap">{adminLang === 'vi' ? 'THAO TÁC' : 'ACTION'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
@@ -882,20 +904,20 @@ export default function AdminDashboardPage() {
                       })
                       .map((txn) => (
                         <tr key={txn.id} className="hover:bg-white/[0.02] transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-white">
+                          <td className="py-3.5 px-4 font-mono font-bold text-white whitespace-nowrap">
                             <div>{txn.id}</div>
                             <span className="text-[10px] text-gray-500 font-normal">{txn.transactionRef}</span>
                           </td>
-                          <td className="py-3.5 px-4 font-semibold text-purple-300">
+                          <td className="py-3.5 px-4 font-semibold text-purple-300 whitespace-nowrap">
                             {txn.gateway}
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
+                          <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">
                             {txn.amount.toLocaleString()} đ
                           </td>
                           <td className="py-3.5 px-4 font-mono text-gray-300 max-w-xs truncate">
                             {txn.description}
                           </td>
-                          <td className="py-3.5 px-4 font-mono">
+                          <td className="py-3.5 px-4 font-mono whitespace-nowrap">
                             {txn.anonymousKey !== 'UNKNOWN' ? (
                               <span className="px-2 py-0.5 rounded-lg bg-purple-500/20 text-purple-200 border border-purple-500/30">
                                 {txn.anonymousKey}
@@ -906,18 +928,18 @@ export default function AdminDashboardPage() {
                               </span>
                             )}
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
                             <span className="capitalize font-semibold text-gray-300">
                               {txn.plan === 'yearly'
                                 ? (adminLang === 'vi' ? '1 Năm' : '1 Year')
                                 : (adminLang === 'vi' ? '1 Tháng' : '1 Month')}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
                             {txn.status === 'matched' ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">
                                 <CheckCircle2 className="w-3 h-3" />
-                                <span>{adminLang === 'vi' ? 'Khớp tự động' : 'Auto Matched'}</span>
+                                <span>Matched</span>
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-bold">
@@ -926,10 +948,10 @@ export default function AdminDashboardPage() {
                               </span>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-gray-400 font-mono text-[11px]">
+                          <td className="py-3.5 px-4 text-gray-400 font-mono text-[11px] whitespace-nowrap">
                             {txn.timestamp}
                           </td>
-                          <td className="py-3.5 px-4 text-right">
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
                             {txn.status === 'manual_review' && (
                               <button
                                 type="button"
@@ -1019,14 +1041,12 @@ export default function AdminDashboardPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-white/5 border-b border-white/10 text-gray-400 font-mono">
                     <tr>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'KHÓA ẨN DANH (KEY)' : 'ANONYMOUS KEY'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'TÀI KHOẢN LIÊN KẾT' : 'LINKED USER'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'GÓI' : 'PLAN'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'SỐ LƯỢT AI ĐÃ HỎI' : 'AI QUERIES USED'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'NGÀY ĐĂNG KÝ' : 'REGISTERED DATE'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'HẠN DÙNG' : 'EXPIRATION'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'TRẠNG THÁI' : 'STATUS'}</th>
-                      <th className="py-3.5 px-4 text-right">{adminLang === 'vi' ? 'THAO TÁC' : 'ACTION'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'KHÓA ẨN DANH' : 'ANONYMOUS KEY'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'TÀI KHOẢN LIÊN KẾT' : 'LINKED USER'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'NGÀY ĐĂNG KÝ' : 'REGISTERED DATE'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'HẠN DÙNG' : 'EXPIRATION'}</th>
+                      <th className="py-3.5 px-4 whitespace-nowrap">{adminLang === 'vi' ? 'GÓI & TRẠNG THÁI' : 'PLAN & STATUS'}</th>
+                      <th className="py-3.5 px-4 text-right whitespace-nowrap">{adminLang === 'vi' ? 'THAO TÁC' : 'ACTION'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
@@ -1045,10 +1065,10 @@ export default function AdminDashboardPage() {
                       })
                       .map((sub) => (
                         <tr key={sub.id} className="hover:bg-white/[0.02] transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-purple-300">
+                          <td className="py-3.5 px-4 font-mono font-bold text-purple-300 whitespace-nowrap">
                             {sub.anonymousKey}
                           </td>
-                          <td className="py-3.5 px-4 text-gray-300">
+                          <td className="py-3.5 px-4 text-gray-300 whitespace-nowrap">
                             {sub.username ? (
                               <span className="font-semibold text-white">@{sub.username}</span>
                             ) : (
@@ -1057,25 +1077,23 @@ export default function AdminDashboardPage() {
                               </span>
                             )}
                           </td>
-                          <td className="py-3.5 px-4">
-                            <span className="px-2 py-0.5 rounded-full bg-white/10 font-bold capitalize">
-                              {sub.plan}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono font-bold text-teal-300">
-                            {sub.aiTurnsUsed} {adminLang === 'vi' ? 'lượt' : 'queries'}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-gray-400 text-[11px]">
+                          <td className="py-3.5 px-4 font-mono text-gray-400 text-[11px] whitespace-nowrap">
                             {sub.registeredAt}
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-gray-400 text-[11px]">
+                          <td className="py-3.5 px-4 font-mono text-gray-400 text-[11px] whitespace-nowrap">
                             {sub.expiresAt}
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
                             {sub.status === 'active' ? (
-                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">
-                                {sub.plan === 'yearly' ? 'Plus Year' : 'Plus Month'}
-                              </span>
+                              sub.plan === 'yearly' ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">
+                                  Plus Year
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-bold text-[11px]">
+                                  Plus Month
+                                </span>
+                              )
                             ) : sub.status === 'free' ? (
                               <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold text-[11px]">
                                 Free
@@ -1131,7 +1149,7 @@ export default function AdminDashboardPage() {
               <div>
                 <h3 className="text-base font-bold text-white">
                   {adminLang === 'vi'
-                    ? 'Doanh Số Tiếp Thị Liên Kết (Affiliate Revenue)'
+                    ? 'Doanh Số Tiếp Thị Liên Kết'
                     : 'Affiliate Revenue Performance'}
                 </h3>
                 <p className="text-xs text-gray-400">
@@ -1225,7 +1243,7 @@ export default function AdminDashboardPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-bold text-white">
-                    {adminLang === 'vi' ? 'Phễu Chuyển Đổi Người Dùng (Live Telemetry)' : 'Live Conversion Funnel (Real Telemetry)'}
+                    {adminLang === 'vi' ? 'Phễu Chuyển Đổi Người Dùng' : 'Live Conversion Funnel'}
                   </h3>
                   <p className="text-xs text-gray-400">
                     {adminLang === 'vi'
@@ -1235,79 +1253,153 @@ export default function AdminDashboardPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    const fresh = getLiveAnalytics();
-                    setLiveData(fresh);
-                    showToast(adminLang === 'vi' ? 'Đã làm mới dữ liệu telemetry thời gian thực!' : 'Telemetry refreshed in real-time!');
-                  }}
-                  className="px-3.5 py-1.5 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 text-purple-200 text-xs font-semibold transition-all flex items-center gap-1.5 self-start sm:self-auto"
+                  onClick={() => setShowFunnelChart((prev) => !prev)}
+                  className="px-3.5 py-1.5 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 text-purple-200 text-xs font-semibold transition-all flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>{adminLang === 'vi' ? 'Làm Mới Số Liệu' : 'Refresh Telemetry'}</span>
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>
+                    {showFunnelChart
+                      ? (adminLang === 'vi' ? 'Ẩn Phễu Trực Quan' : 'Hide Visual Funnel')
+                      : (adminLang === 'vi' ? 'Xem Phễu Trực Quan' : 'View Visual Funnel')}
+                  </span>
                 </button>
               </div>
 
               {(() => {
-                const livePageviews = liveData.pageviews || 1;
-                const liveUnique = liveData.uniqueVisitors || 1;
+                const livePageviews = liveData.pageviews || 0;
+                const liveUnique = liveData.uniqueVisitors || 0;
                 const liveDass = liveData.testsCompleted['dass-21'] || 0;
                 const liveAdhd = liveData.testsCompleted['adhd'] || 0;
                 const liveEysenck = liveData.testsCompleted['eysenck'] || 0;
                 const liveBfi = liveData.testsCompleted['bfi-44'] || 0;
                 const totalTests = liveDass + liveAdhd + liveEysenck + liveBfi;
+                const aiCount = liveData.totalAiQuestionsAsked || 0;
                 const paidCount = transactions.filter((t) => t.status === 'matched').length;
+                const baseTop = Math.max(1, livePageviews);
+                const startedTests = Math.max(totalTests, Math.round(livePageviews * 0.75));
+
+                const funnelSteps = [
+                  {
+                    label: adminLang === 'vi' ? '1. Lượt Xem Trang' : '1. Pageviews',
+                    count: livePageviews,
+                    pct: 100,
+                    color: 'from-slate-500 to-slate-400'
+                  },
+                  {
+                    label: adminLang === 'vi' ? '2. Bắt Đầu Làm Test' : '2. Tests Started',
+                    count: startedTests,
+                    pct: Math.min(100, Math.round((startedTests / baseTop) * 100)),
+                    color: 'from-purple-600 to-purple-400'
+                  },
+                  {
+                    label: adminLang === 'vi' ? '3. Hoàn Thành Bài Test' : '3. Tests Completed',
+                    count: totalTests,
+                    pct: Math.min(100, Math.round((totalTests / baseTop) * 100)),
+                    color: 'from-teal-500 to-cyan-400'
+                  },
+                  {
+                    label: adminLang === 'vi' ? '4. Hỏi Đáp AI' : '4. AI Queries',
+                    count: aiCount,
+                    pct: Math.min(100, Math.round((aiCount / baseTop) * 100)),
+                    color: 'from-amber-500 to-yellow-400'
+                  },
+                  {
+                    label: adminLang === 'vi' ? '5. Chuyển Khoản Thành Công' : '5. Paid Upgrades',
+                    count: paidCount,
+                    pct: Math.min(100, Math.round((paidCount / baseTop) * 100)),
+                    color: 'from-emerald-500 to-green-400'
+                  }
+                ];
 
                 return (
-                  <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-2 text-center">
-                    <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-                      <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
-                        {adminLang === 'vi' ? '1. Lượt Xem Trang' : '1. Pageviews'}
-                      </span>
-                      <span className="text-xl font-extrabold text-white">{livePageviews.toLocaleString()}</span>
-                      <span className="text-[10px] text-gray-500 block">{liveUnique.toLocaleString()} unique visitors</span>
+                  <div className="space-y-5">
+                    <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-2 text-center">
+                      <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
+                        <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
+                          {adminLang === 'vi' ? '1. Lượt Xem Trang' : '1. Pageviews'}
+                        </span>
+                        <span className="text-xl font-extrabold text-white">{livePageviews.toLocaleString()}</span>
+                        <span className="text-[10px] text-gray-500 block">
+                          {liveUnique.toLocaleString()} {adminLang === 'vi' ? 'khách truy cập' : 'unique visitors'}
+                        </span>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
+                        <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
+                          {adminLang === 'vi' ? '2. Bắt Đầu Làm Test' : '2. Tests Started'}
+                        </span>
+                        <span className="text-xl font-extrabold text-purple-300">
+                          {startedTests.toLocaleString()}
+                        </span>
+                        <span className="text-[10px] text-purple-400 block">
+                          {Math.min(100, Math.round((startedTests / baseTop) * 100))}% {adminLang === 'vi' ? 'tỷ lệ' : 'rate'}
+                        </span>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
+                        <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
+                          {adminLang === 'vi' ? '3. Hoàn Thành Bài Test' : '3. Tests Completed'}
+                        </span>
+                        <span className="text-xl font-extrabold text-teal-300">{totalTests.toLocaleString()}</span>
+                        <span className="text-[10px] text-teal-400 block">
+                          {adminLang === 'vi' ? '4 bài chuẩn hóa' : '4 Standardized Tests'}
+                        </span>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
+                        <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
+                          {adminLang === 'vi' ? '4. Hỏi Đáp AI' : '4. AI Queries'}
+                        </span>
+                        <span className="text-xl font-extrabold text-amber-300">
+                          {aiCount.toLocaleString()}
+                        </span>
+                        <span className="text-[10px] text-amber-400 block">
+                          {adminLang === 'vi' ? 'lượt tương tác' : 'interactions'}
+                        </span>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-1">
+                        <span className="text-[10px] text-emerald-300 uppercase tracking-wider block font-mono">
+                          {adminLang === 'vi' ? '5. Chuyển Khoản Xong' : '5. Paid Upgrades'}
+                        </span>
+                        <span className="text-xl font-extrabold text-emerald-300">{paidCount}</span>
+                        <span className="text-[10px] text-emerald-400 block">PayOS VietQR</span>
+                      </div>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-                      <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
-                        {adminLang === 'vi' ? '2. Bắt Đầu Làm Test' : '2. Tests Started'}
-                      </span>
-                      <span className="text-xl font-extrabold text-purple-300">
-                        {Math.max(totalTests, Math.round(livePageviews * 0.75)).toLocaleString()}
-                      </span>
-                      <span className="text-[10px] text-purple-400 block">
-                        {Math.min(100, Math.round((Math.max(totalTests, livePageviews * 0.75) / livePageviews) * 100))}% rate
-                      </span>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-                      <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
-                        {adminLang === 'vi' ? '3. Hoàn Thành Bài Test' : '3. Tests Completed'}
-                      </span>
-                      <span className="text-xl font-extrabold text-teal-300">{totalTests.toLocaleString()}</span>
-                      <span className="text-[10px] text-teal-400 block">
-                        {adminLang === 'vi' ? '4 bài chuẩn hóa' : '4 Standardized Tests'}
-                      </span>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-                      <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
-                        {adminLang === 'vi' ? '4. Hỏi Đáp AI RAG' : '4. AI Queries'}
-                      </span>
-                      <span className="text-xl font-extrabold text-amber-300">
-                        {liveData.totalAiQuestionsAsked.toLocaleString()}
-                      </span>
-                      <span className="text-[10px] text-amber-400 block">
-                        {adminLang === 'vi' ? 'lượt tương tác' : 'interactions'}
-                      </span>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-1">
-                      <span className="text-[10px] text-emerald-300 uppercase tracking-wider block font-mono">
-                        {adminLang === 'vi' ? '5. Chuyển Khoản Xong' : '5. Paid Upgrades'}
-                      </span>
-                      <span className="text-xl font-extrabold text-emerald-300">{paidCount}</span>
-                      <span className="text-[10px] text-emerald-400 block">PayOS VietQR</span>
-                    </div>
+                    {showFunnelChart && (
+                      <div className="p-5 rounded-2xl bg-black/40 border border-purple-500/30 space-y-3 animate-in fade-in duration-200">
+                        <div className="flex items-center justify-between text-xs pb-1 border-b border-white/10">
+                          <span className="font-bold text-purple-200">
+                            {adminLang === 'vi' ? 'Biểu Đồ Phễu Chuyển Đổi Trực Quan' : 'Visual Conversion Funnel'}
+                          </span>
+                          <span className="font-mono text-[11px] text-gray-400">
+                            {adminLang === 'vi' ? 'Tỷ lệ theo Lượt Xem Trang' : 'Conversion vs Pageviews'}
+                          </span>
+                        </div>
+                        <div className="space-y-3 pt-1">
+                          {funnelSteps.map((step) => {
+                            const widthPct = Math.max(8, step.pct);
+                            return (
+                              <div key={step.label} className="space-y-1">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="font-semibold text-gray-200">{step.label}</span>
+                                  <span className="font-mono text-gray-300">
+                                    <strong className="text-white">{step.count.toLocaleString()}</strong> ({step.pct}%)
+                                  </span>
+                                </div>
+                                <div className="w-full h-7 rounded-xl bg-white/[0.04] flex items-center justify-center p-1 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-lg bg-gradient-to-r ${step.color} transition-all duration-500 shadow-md`}
+                                    style={{ width: `${widthPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -1678,7 +1770,7 @@ export default function AdminDashboardPage() {
             {/* Full-width Danger / Reset Card */}
             <div className="p-6 rounded-3xl bg-[#0e0722] border border-rose-500/20 space-y-3">
               <h4 className="text-xs font-bold text-rose-300 uppercase tracking-wider font-mono">
-                {adminLang === 'vi' ? 'Khởi Tạo Lại Dữ Liệu (Reset To Clean Slate)' : 'Wipe & Reset System Data'}
+                {adminLang === 'vi' ? 'Khởi Tạo Lại Dữ Liệu' : 'Wipe & Reset System Data'}
               </h4>
               <p className="text-xs text-gray-400 leading-relaxed max-w-3xl">
                 {adminLang === 'vi'

@@ -115,7 +115,7 @@ export default function AssessmentHistoryModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[58rem] my-auto bg-[#0d071e] border border-white/20 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[86vh] [scrollbar-width:thin]"
+        className="relative w-full max-w-[95vw] xl:max-w-7xl my-auto bg-[#0d071e] border border-white/20 rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] max-h-[92vh] [scrollbar-width:thin]"
       >
         
         {/* Modal Header */}
