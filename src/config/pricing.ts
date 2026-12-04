@@ -16,8 +16,8 @@ export interface SystemPricingConfig {
 
 export const DEFAULT_PRICING: SystemPricingConfig = {
   monthly: {
-    price: 99000,
-    originalPrice: 99000,
+    price: 49000,
+    originalPrice: 49000,
     discountPercent: 0,
     durationDays: 30,
     labelVi: 'Gói Tháng',
@@ -25,8 +25,8 @@ export const DEFAULT_PRICING: SystemPricingConfig = {
   },
   yearly: {
     price: 299000,
-    originalPrice: 1188000, // 12 x 99,000 = 1,188,000 đ
-    discountPercent: 75,
+    originalPrice: 588000, // 12 x 49,000 = 588,000 đ
+    discountPercent: 49,
     durationDays: 365,
     labelVi: 'Gói 1 Năm',
     labelEn: '1-Year Plan'

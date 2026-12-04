@@ -343,6 +343,143 @@ export const KNOWLEDGE_BASE: Record<string, CuratedAssessmentKnowledge> = {
   }
 };
 
+export interface RetrievedCitationChunk {
+  id: string;
+  title: string;
+  source: string;
+  excerpt: string;
+}
+
+const CROSS_LANG_SYNONYMS: Record<string, string[]> = {
+  stress: ['cang thang', 'ap luc', 'stress', 'burnout', 'kiet suc'],
+  anxiety: ['lo au', 'hoi hop', 'panic', 'hoang loan', 'anxiety'],
+  depression: ['tram cam', 'buon ba', 'vo nghia', 'depression', 'dong luc'],
+  inattention: ['tap trung', 'tri hoan', 'xao nhang', 'procrastinat', 'focus', 'inattention', 'executive'],
+  hyperactivity: ['tang dong', 'bon chon', 'boc dong', 'hyperactiv', 'impulsiv', 'restless'],
+  neuroticism: ['nhay cam', 'bat on', 'neuroticism', 'emotional'],
+  extraversion: ['huong ngoai', 'huong noi', 'introvert', 'extravert'],
+  conscientiousness: ['tan tam', 'ky luat', 'conscientiousness'],
+  agreeableness: ['de chiu', 'hai hoa', 'agreeableness'],
+  openness: ['coi mo', 'sang tao', 'openness'],
+  lie: ['chan that', 'noi doi', 'chuan muc', 'lie', 'social desirability'],
+  sleep: ['ngu', 'giac ngu', 'sleep', 'insomnia'],
+  career: ['nghe nghiep', 'cong viec', 'career', 'job', 'work']
+};
+
+/**
+ * Retrieves the most relevant grounded excerpts from KNOWLEDGE_BASE for RAG.
+ */
+export function retrieveKnowledgeChunks(
+  assessmentId: string,
+  userQuestion: string,
+  userResultsSummary?: string,
+  maxChunks = 4
+): RetrievedCitationChunk[] {
+  const kb = KNOWLEDGE_BASE[assessmentId] || KNOWLEDGE_BASE['adhd'];
+  const combinedQuery = `${userQuestion || ''} ${userResultsSummary || ''}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+
+  // Expand query tokens with bilingual psychological synonyms
+  const expandedTokens = new Set(
+    combinedQuery.split(/[^a-z0-9]+/).filter((t) => t.length >= 3)
+  );
+  for (const [concept, aliases] of Object.entries(CROSS_LANG_SYNONYMS)) {
+    if (aliases.some((a) => combinedQuery.includes(a))) {
+      expandedTokens.add(concept);
+      aliases.forEach((a) => a.split(/\s+/).forEach((w) => expandedTokens.add(w)));
+    }
+  }
+
+  interface Candidate {
+    title: string;
+    source: string;
+    excerpt: string;
+    score: number;
+  }
+
+  const candidates: Candidate[] = [];
+
+  const scoreText = (text: string, extraKeywords: string[] = []): number => {
+    const norm = text
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd');
+    let s = 0;
+    expandedTokens.forEach((tok) => {
+      if (norm.includes(tok)) s += 2;
+    });
+    extraKeywords.forEach((kw) => {
+      if (combinedQuery.includes(kw.toLowerCase())) s += 5;
+    });
+    return s;
+  };
+
+  // 1. Articles
+  for (const art of kb.articles) {
+    const excerpt = `${art.content} Key takeaways: ${art.keyTakeaways.join('; ')}`;
+    candidates.push({
+      title: art.title,
+      source: kb.academicCitation,
+      excerpt,
+      score: scoreText(`${art.title} ${art.category} ${excerpt}`) + 1
+    });
+  }
+
+  // 2. FAQs
+  for (const faq of kb.faq) {
+    candidates.push({
+      title: faq.question,
+      source: faq.citation || kb.academicCitation,
+      excerpt: faq.answer,
+      score: scoreText(`${faq.question} ${faq.answer}`, faq.keywords || [])
+    });
+  }
+
+  // 3. Dimension Strengths & Cautions
+  for (const sc of kb.strengthsAndCautions) {
+    const excerpt = `Strengths: ${sc.strengths.join('; ')}. Cautions: ${sc.cautions.join('; ')}. Recommendations: ${sc.recommendations.join('; ')}.`;
+    candidates.push({
+      title: `Dimension Guide: ${sc.dimension}`,
+      source: kb.canonicalSource,
+      excerpt,
+      score: scoreText(`${sc.dimension} ${excerpt}`, [sc.dimension])
+    });
+  }
+
+  // 4. Development Strategies (if present)
+  if (kb.developmentStrategies) {
+    for (const ds of kb.developmentStrategies) {
+      candidates.push({
+        title: ds.title,
+        source: kb.canonicalSource,
+        excerpt: `${ds.strategy} (${ds.scienceNote})`,
+        score: scoreText(`${ds.title} ${ds.strategy} ${ds.scienceNote}`)
+      });
+    }
+  }
+
+  // 5. Foundational theory baseline
+  candidates.push({
+    title: `Foundational Theory — ${kb.title}`,
+    source: kb.academicCitation,
+    excerpt: `${kb.foundationalTheory}${kb.neurobiologyNote ? ` ${kb.neurobiologyNote}` : ''}`,
+    score: 1
+  });
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  return candidates.slice(0, maxChunks).map((c, idx) => ({
+    id: `S${idx + 1}`,
+    title: c.title,
+    source: c.source,
+    excerpt: c.excerpt
+  }));
+}
+
 /**
  * Intelligent semantic knowledge matcher and response synthesizer.
  * Resolves questions accurately based on peer-reviewed literature.

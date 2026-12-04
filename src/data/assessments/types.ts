@@ -46,7 +46,7 @@ export interface AssessmentDefinition {
       levelColor: string;
       recommendations: string[];
       emergencyNote?: string;
-      riskTier?: 'green' | 'yellow' | 'red';
+      riskTier?: 'green' | 'yellow' | 'orange' | 'red';
     };
   };
 }

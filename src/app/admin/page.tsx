@@ -125,7 +125,7 @@ export default function AdminDashboardPage() {
   // Simulation & Quick Manual Action State
   const [showSimulateModal, setShowSimulateModal] = useState<boolean>(false);
   const [simKey, setSimKey] = useState<string>('PQ-D4HT-CEP9');
-  const [simAmount, setSimAmount] = useState<number>(99000);
+  const [simAmount, setSimAmount] = useState<number>(49000);
   const [simGateway, setSimGateway] = useState<'VPBank' | 'MBBank' | 'Vietcombank'>('VPBank');
 
   // Quick Manual Activation State
@@ -231,8 +231,8 @@ export default function AdminDashboardPage() {
             .map(([pid, clicks]) => {
               const meta = affiliateMeta[pid];
               const retailer = meta?.retailer || 'Other';
-              const isCommissionable = retailer === 'Shopee' || retailer === 'Tiki' || retailer === 'Lazada';
-              const estimatedOrders = isCommissionable ? Math.floor(clicks * 0.05) : 0;
+              const isCommissionable = retailer === 'Shopee' || retailer === 'Lazada';
+              const estimatedOrders = isCommissionable && clicks > 0 ? Math.max(1, Math.round(clicks * 0.25)) : 0;
               const estimatedGmv = estimatedOrders * 180000;
               const estimatedCommission = Math.round(estimatedGmv * 0.1);
               return {
@@ -633,7 +633,7 @@ export default function AdminDashboardPage() {
                     {financialSummary.totalAffiliateCommission.toLocaleString()} đ
                   </div>
                   <span className="text-[11px] text-purple-400 font-mono">
-                    {adminLang === 'vi' ? 'Ước tính từ Shopee/Tiki' : 'Estimated Shopee/Tiki'}
+                    {adminLang === 'vi' ? 'Ước tính từ Shopee/Lazada' : 'Estimated Shopee/Lazada'}
                   </span>
                 </div>
               </div>
@@ -725,7 +725,7 @@ export default function AdminDashboardPage() {
                       <span className="font-bold text-white block">
                         {adminLang === 'vi' ? 'Hoa Hồng Tiếp Thị Liên Kết' : 'Affiliate Commissions'}
                       </span>
-                      <span className="text-gray-400 text-[11px]">Shopee, Tiki, Lazada</span>
+                      <span className="text-gray-400 text-[11px]">Shopee, Lazada</span>
                     </div>
                     <span className="font-mono text-purple-400 font-bold">{financialSummary.totalAffiliateCommission.toLocaleString()} đ</span>
                   </div>
@@ -1175,7 +1175,6 @@ export default function AdminDashboardPage() {
                   <thead className="bg-white/5 border-b border-white/10 text-gray-400 font-mono">
                     <tr>
                       <th className="py-3.5 px-4">{adminLang === 'vi' ? 'TÊN SẢN PHẨM TIẾP THỊ' : 'AFFILIATE PRODUCT'}</th>
-                      <th className="py-3.5 px-4">{adminLang === 'vi' ? 'DANH MỤC' : 'CATEGORY'}</th>
                       <th className="py-3.5 px-4">{adminLang === 'vi' ? 'SÀN THƯƠNG MẠI' : 'PLATFORM'}</th>
                       <th className="py-3.5 px-4 text-center">{adminLang === 'vi' ? 'LƯỢT CLICKS' : 'CLICKS'}</th>
                       <th className="py-3.5 px-4 text-center">{adminLang === 'vi' ? 'ĐƠN HÀNG ƯỚC TÍNH' : 'EST. ORDERS'}</th>
@@ -1186,7 +1185,7 @@ export default function AdminDashboardPage() {
                   <tbody className="divide-y divide-white/5">
                     {affiliateProducts.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="py-10 px-4 text-center text-gray-500 italic">
+                        <td colSpan={6} className="py-10 px-4 text-center text-gray-500 italic">
                           {adminLang === 'vi'
                             ? 'Chưa có lượt click nào vào sản phẩm gợi ý. Khi khách bấm "Xem gợi ý", dữ liệu sẽ hiện ở đây.'
                             : 'No affiliate clicks yet. Data appears here once visitors click a recommended product.'}
@@ -1198,14 +1197,11 @@ export default function AdminDashboardPage() {
                         <td className="py-3.5 px-4 font-bold text-white">
                           {prod.productName}
                         </td>
-                        <td className="py-3.5 px-4 text-gray-300">
-                          {prod.category}
-                        </td>
                         <td className="py-3.5 px-4">
                           <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
                             prod.retailer === 'Shopee'
                               ? 'bg-orange-500/20 text-orange-300 border border-orange-500/30'
-                              : prod.retailer === 'Tiki' || prod.retailer === 'Lazada'
+                              : prod.retailer === 'Lazada'
                               ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
                               : 'bg-gray-500/20 text-gray-300 border border-gray-500/30'
                           }`}>
@@ -1274,9 +1270,15 @@ export default function AdminDashboardPage() {
                 const liveBfi = liveData.testsCompleted['bfi-44'] || 0;
                 const totalTests = liveDass + liveAdhd + liveEysenck + liveBfi;
                 const aiCount = liveData.totalAiQuestionsAsked || 0;
-                const paidCount = transactions.filter((t) => t.status === 'matched').length;
+                const upgradeClicks = liveData.upgradeClicks || 0;
+                const paidCount = Math.max(
+                  liveData.paymentsSuccess || 0,
+                  transactions.filter((t) => t.status === 'matched').length
+                );
                 const baseTop = Math.max(1, livePageviews);
-                const startedTests = Math.max(totalTests, Math.round(livePageviews * 0.75));
+                const startedTests = Math.max(totalTests, liveData.testsStarted || 0);
+                const completionRate = startedTests > 0 ? Math.min(100, Math.round((totalTests / startedTests) * 100)) : 0;
+                const conversionRate = upgradeClicks > 0 ? Math.min(100, Math.round((paidCount / upgradeClicks) * 100)) : 0;
 
                 const funnelSteps = [
                   {
@@ -1364,6 +1366,38 @@ export default function AdminDashboardPage() {
                         </span>
                         <span className="text-xl font-extrabold text-emerald-300">{paidCount}</span>
                         <span className="text-[10px] text-emerald-400 block">PayOS VietQR</span>
+                      </div>
+                    </div>
+
+                    {/* Funnel Rates Summary Cards */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+                      <div className="p-3.5 rounded-2xl bg-black/40 border border-teal-500/25 space-y-0.5">
+                        <span className="text-[10px] text-gray-400 font-mono uppercase">
+                          {adminLang === 'vi' ? 'Completion Rate' : 'Completion Rate'}
+                        </span>
+                        <div className="text-lg font-extrabold text-teal-300">{completionRate}%</div>
+                        <span className="text-[10px] text-gray-500">{totalTests}/{startedTests}</span>
+                      </div>
+                      <div className="p-3.5 rounded-2xl bg-black/40 border border-purple-500/25 space-y-0.5">
+                        <span className="text-[10px] text-gray-400 font-mono uppercase">
+                          {adminLang === 'vi' ? 'AI Engagement' : 'AI Engagement'}
+                        </span>
+                        <div className="text-lg font-extrabold text-purple-300">{aiCount}</div>
+                        <span className="text-[10px] text-gray-500">{adminLang === 'vi' ? 'lượt hỏi AI' : 'AI turns'}</span>
+                      </div>
+                      <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/25 space-y-0.5">
+                        <span className="text-[10px] text-gray-400 font-mono uppercase">
+                          {adminLang === 'vi' ? 'Upgrade Clicks' : 'Upgrade Clicks'}
+                        </span>
+                        <div className="text-lg font-extrabold text-amber-300">{upgradeClicks}</div>
+                        <span className="text-[10px] text-gray-500">{adminLang === 'vi' ? 'bấm nâng cấp' : 'upgrade clicks'}</span>
+                      </div>
+                      <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/25 space-y-0.5">
+                        <span className="text-[10px] text-gray-400 font-mono uppercase">
+                          {adminLang === 'vi' ? 'Conversion Rate' : 'Conversion Rate'}
+                        </span>
+                        <div className="text-lg font-extrabold text-emerald-300">{conversionRate}%</div>
+                        <span className="text-[10px] text-gray-500">{paidCount}/{upgradeClicks || 0}</span>
                       </div>
                     </div>
 
@@ -1862,7 +1896,7 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setSimAmount(Number(e.target.value))}
                   className="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-white font-mono"
                 >
-                  <option value={99000}>99,000 đ ({adminLang === 'vi' ? 'Gói 1 Tháng' : 'Monthly Plan'})</option>
+                  <option value={49000}>49,000 đ ({adminLang === 'vi' ? 'Gói 1 Tháng' : 'Monthly Plan'})</option>
                   <option value={299000}>299,000 đ ({adminLang === 'vi' ? 'Gói 1 Năm' : 'Yearly Plan'})</option>
                 </select>
               </div>

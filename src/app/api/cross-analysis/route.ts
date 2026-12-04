@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AssessmentHistoryRecord } from '@/lib/assessmentHistory';
 import { getEntitlement, isEntitlementActive } from '@/lib/cloudStore';
+import { evaluateAiSafety, sanitizeUserInput } from '@/lib/aiSafetyFilter';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -192,6 +194,19 @@ function formatRecordsSummary(records: AssessmentHistoryRecord[]): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp = getClientIp(req);
+    const rl = await checkRateLimit({
+      key: `cross:${clientIp}`,
+      limit: 15,
+      windowSeconds: 60
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Bạn gửi yêu cầu quá nhanh. Vui lòng đợi ít phút.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       mode = 'report',
@@ -236,16 +251,35 @@ export async function POST(req: NextRequest) {
     }
 
     const remaining: number | null = null;
-    if (mode === 'chat' && !question.trim()) {
+    const cleanQuestion = sanitizeUserInput(question, 1500);
+    if (mode === 'chat' && !cleanQuestion) {
       return NextResponse.json({ error: 'Missing question' }, { status: 400 });
     }
 
     // Detect language from question in chat mode, or locale in report mode
     const hasViChars =
       /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(
-        String(question || '')
+        cleanQuestion
       );
-    const isVi = mode === 'chat' ? (hasViChars || locale === 'vi') && !/^[a-zA-Z0-9\s?!.,'"-]+$/.test(question) : locale === 'vi';
+    const isVi = mode === 'chat' ? (hasViChars || locale === 'vi') && !/^[a-zA-Z0-9\s?!.,'"-]+$/.test(cleanQuestion) : locale === 'vi';
+
+    // 3-Tier Clinical Safety Filter BEFORE Gemini call in chat mode
+    if (mode === 'chat') {
+      const safety = evaluateAiSafety(cleanQuestion, isVi ? 'vi' : 'en');
+      if (!safety.allowed) {
+        return NextResponse.json({
+          answer: safety.message,
+          crisis: safety.crisis,
+          safetyTier: safety.safetyTier,
+          hotlines: safety.hotlines || [],
+          clinics: safety.clinics || [],
+          matrix,
+          references: ACADEMIC_REFERENCES,
+          remaining,
+          isPlus
+        });
+      }
+    }
 
     const apiKey = process.env.GEMINI_API_KEY;
     const modelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
@@ -269,16 +303,28 @@ AVAILABLE ACADEMIC REFERENCES (USE ONLY THESE, NEVER INVENT OTHERS):
 ${ACADEMIC_REFERENCES.join('\n')}
 
 TASK:
-Write an easy-to-understand, relatable, non-diagnostic Cross-Scale Synthesis Report in ${isVi ? 'VIETNAMESE (Tiếng Việt)' : 'ENGLISH'} with 3 clear markdown sections:
-### 1. ${isVi ? 'Gộp Các Bài Test Lại Cho Thấy Điều Gì?' : 'What Your Combined Results Mean'}
-### 2. ${isVi ? 'Vì Sao Các Chỉ Số Lại Ảnh Hưởng Lẫn Nhau?' : 'How These Scores Interact in Daily Life'}
-### 3. ${isVi ? 'Bạn Nên Làm Gì Tiếp Theo?' : 'Practical Next Steps'}
+Write an easy-to-understand, relatable, non-diagnostic Cross-Scale Synthesis Report in ${isVi ? 'VIETNAMESE (Tiếng Việt)' : 'ENGLISH'} with EXACTLY these 3 markdown sections:
+### 1. ${isVi ? 'Tổng quan Tương quan Đa Thang Đo (State × Trait × Attention)' : 'Cross-Scale Correlation Overview (State × Trait × Attention)'}
+(Synthesize how emotional state, personality traits, and attention patterns interact across their completed tests.)
+
+### 2. ${isVi ? 'Giải mã 3 Lĩnh vực Đời sống' : '3 Life Domains Decoded'}
+Include 3 explicit sub-bullets:
+* **${isVi ? '(a) Học tập & Sự nghiệp:' : '(a) Study & Career:'}** ...
+* **${isVi ? '(b) Giao tiếp & Ranh giới cảm xúc:' : '(b) Relationships & Emotional Boundaries:'}** ...
+* **${isVi ? '(c) Cơ chế ứng phó Stress (Triggers & Coping):' : '(c) Stress Triggers & Coping Mechanisms:'}** ...
+
+### 3. ${isVi ? 'Kế hoạch Hành động 14 Ngày (14-Day Actionable Blueprint)' : '14-Day Actionable Blueprint'}
+Include 4 explicit milestone bullets with concrete self-reflection and emotional regulation exercises:
+* **${isVi ? 'Ngày 1–3:' : 'Days 1–3:'}** ...
+* **${isVi ? 'Ngày 4–7:' : 'Days 4–7:'}** ...
+* **${isVi ? 'Ngày 8–10:' : 'Days 8–10:'}** ...
+* **${isVi ? 'Ngày 11–14:' : 'Days 11–14:'}** ...
 
 RULES:
-- Use everyday, plain language (avoid heavy clinical jargon; if you mention a term like Neuroticism or working memory, explain it simply in parentheses).
-- Directly connect the user's specific tests together (e.g., "Điểm BFI-44 kết hợp với DASS-21 của bạn cho thấy...").
+- Use everyday, plain language (if you mention a term like Neuroticism or working memory, explain it simply in parentheses).
+- Directly connect the user's specific tests and scores together.
 - Cite inline [1], [2], etc. ONLY from the reference list above. Never fabricate citations.
-- Keep it clear, warm, bullet-pointed, under 350 words, and non-diagnostic.`
+- Keep it structured, warm, under 550 words, and strictly non-diagnostic.`
             : `You are the PsyQuizz Cross-Scale AI Research Assistant having a 1-on-1 conversation with the user about their combined test results.
 USER'S MULTI-TEST PROFILE:
 ${profileSummary}
@@ -339,7 +385,7 @@ RULES:
                 systemInstruction: { parts: [{ text: systemPrompt }] },
                 contents,
                 generationConfig: {
-                  temperature: mode === 'chat' ? 0.5 : 0.3,
+                  temperature: mode === 'chat' ? 0.2 : 0.25,
                   maxOutputTokens: 4096
                 }
               })
@@ -397,8 +443,8 @@ RULES:
       }
     } else {
       fallbackText = isVi
-        ? `### 1. Gộp Các Bài Test Lại Cho Thấy Điều Gì?\nKhi ghép **${records.length} bài test** (${records.map((r) => r.code).join(', ')}) lại, bức tranh chung cho thấy trạng thái cảm xúc gần đây và đặc điểm tính cách/chú ý nền tảng của bạn đang ảnh hưởng trực tiếp lẫn nhau.\n\n### 2. Vì Sao Các Chỉ Số Lại Ảnh Hưởng Lẫn Nhau?\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismVi}`).join('\n')}\n\n### 3. Bạn Nên Làm Gì Tiếp Theo?\n* Tách biệt áp lực tức thời (DASS-21) với tính cách bẩm sinh/nền tảng để không tự trách bản thân [3][4].\n* Ưu tiên ngủ đủ giấc, giảm quá tải thông tin và làm lại test sau 2 tuần để theo dõi tiến triển [1][2].`
-        : `### 1. What Your Combined Results Mean\nCombining your **${records.length} tests** (${records.map((r) => r.code).join(', ')}) shows how your recent emotional state and baseline personality/attention traits interact.\n\n### 2. How These Scores Interact\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismEn}`).join('\n')}\n\n### 3. Practical Next Steps\n* Separate transient emotional load from baseline traits [3][4].\n* Stabilize sleep and re-test in 2 weeks [1][2].`;
+        ? `### 1. Tổng quan Tương quan Đa Thang Đo (State × Trait × Attention)\nKhi ghép **${records.length} bài test** (${records.map((r) => r.code).join(', ')}) lại, trạng thái cảm xúc gần đây và đặc điểm tính cách/chú ý nền tảng đang tác động trực tiếp lẫn nhau:\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismVi}`).join('\n')}\n\n### 2. Giải mã 3 Lĩnh vực Đời sống\n* **(a) Học tập & Sự nghiệp:** Nhịp làm việc hiệu quả nhất của bạn cần tách riêng áp lực tức thời (DASS-21) khỏi phong cách xử lý thông tin nền tảng để tránh kiệt sức và trì hoãn [2][6].\n* **(b) Giao tiếp & Ranh giới cảm xúc:** Mức độ nhạy cảm cảm xúc và hướng nội/hướng ngoại ảnh hưởng trực tiếp đến cách bạn nạp lại năng lượng và đặt giới hạn với người xung quanh [4][5].\n* **(c) Cơ chế ứng phó Stress (Triggers & Coping):** Khi quá tải kích thích hoặc lo âu kéo dài, bộ nhớ làm việc dễ bị chiếm dụng khiến sự tập trung giảm sút; điều hòa hơi thở và ngủ đủ giấc giúp phục hồi nhanh nhất [1][3].\n\n### 3. Kế hoạch Hành động 14 Ngày (14-Day Actionable Blueprint)\n* **Ngày 1–3:** Ghi nhật ký 5 phút mỗi tối nhận diện 3 tác nhân gây căng thẳng chính; thực hành thở cơ hoành 4-7-8 trước khi ngủ [1].\n* **Ngày 4–7:** Chia nhỏ việc cần làm thành các khối tập trung 15–20 phút (externalize tasks) và ngắt thông báo điện thoại trong giờ làm việc sâu [2][6].\n* **Ngày 8–10:** Thiết lập 1 ranh giới giao tiếp lành mạnh (từ chối việc ngoài khả năng) và dành 30 phút vận động thể chất nhẹ mỗi ngày [4][5].\n* **Ngày 11–14:** Tự phản tư mức độ hồi phục năng lượng và làm lại bài DASS-21 để đối chiếu biến thiên điểm số sau 2 tuần [1][3].`
+        : `### 1. Cross-Scale Correlation Overview (State × Trait × Attention)\nCombining your **${records.length} tests** (${records.map((r) => r.code).join(', ')}) shows how recent emotional state and baseline personality/attention traits interact:\n${matrix.map((m) => `* **${m.codeA} × ${m.codeB}:** ${m.mechanismEn}`).join('\n')}\n\n### 2. 3 Life Domains Decoded\n* **(a) Study & Career:** Align your deep-work blocks with your baseline attention and conscientiousness profile while buffering against transient emotional overload [2][6].\n* **(b) Relationships & Emotional Boundaries:** Your sensitivity and extraversion balance shape how you recharge and set healthy interpersonal limits [4][5].\n* **(c) Stress Triggers & Coping Mechanisms:** Prolonged anxiety taxes working memory and mimics attention lapses; somatic breathwork and sleep hygiene restore clarity fastest [1][3].\n\n### 3. 14-Day Actionable Blueprint\n* **Days 1–3:** Run a 5-minute evening trigger log and practice slow 4-7-8 diaphragmatic breathing before sleep [1].\n* **Days 4–7:** Break work into 15–20 minute visual sprints and remove phone notifications during focus blocks [2][6].\n* **Days 8–10:** Practice one clear emotional boundary and add 30 minutes of moderate daily movement [4][5].\n* **Days 11–14:** Reflect on energy recovery and retake DASS-21 to measure your 2-week trajectory [1][3].`;
     }
 
     return NextResponse.json({

@@ -308,7 +308,8 @@ export function createAdhdDefinition(locale: Locale = 'en'): AssessmentDefinitio
           levelTitle: isVi ? 'Hỗ trợ Chức năng Điều hành & Đa dạng Thần kinh' : 'Executive Function & Neurodiversity Support',
           levelBadge: overallBadge,
           levelColor: overallColor,
-          recommendations
+          recommendations,
+          riskTier: isHighProbability ? 'orange' : isModerateProbability ? 'yellow' : 'green'
         }
       };
     }

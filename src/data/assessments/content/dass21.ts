@@ -305,7 +305,7 @@ export function createDass21Definition(locale: Locale): AssessmentDefinition {
               'Practice calming breathwork or light physical movement (yoga, walking, muscle relaxation).',
               'Share your feelings with someone you trust rather than carrying pressures in silence.'
             ];
-      } else {
+      } else if (maxWeight >= 4) {
         overallBadge = isVi ? '🌸 Áp lực cao — Dịu dàng với chính mình' : '🌸 High Strain — Be Gentle With Yourself';
         overallColor = '#c084fc';
         recommendations = isVi
@@ -364,7 +364,7 @@ export function createDass21Definition(locale: Locale): AssessmentDefinition {
           levelBadge: overallBadge,
           levelColor: overallColor,
           recommendations,
-          riskTier: maxWeight >= 4 ? 'red' : maxWeight === 3 ? 'yellow' : 'green'
+          riskTier: maxWeight >= 5 ? 'red' : maxWeight === 4 ? 'orange' : maxWeight === 3 ? 'yellow' : 'green'
         }
       };
     }

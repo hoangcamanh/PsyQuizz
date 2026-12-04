@@ -137,8 +137,8 @@ export function createEysenckDefinition(locale: Locale = 'en'): AssessmentDefini
         if (answers[id] === 0) lieScore += 1;
       });
 
-      const isExt = extScore > 12;
-      const isNeu = neuScore > 12;
+      const isExt = extScore >= 12;
+      const isNeu = neuScore >= 12;
 
       let temperamentTitle = '';
       let temperamentBadge = '';
@@ -230,9 +230,9 @@ export function createEysenckDefinition(locale: Locale = 'en'): AssessmentDefini
           name: isVi ? 'Thang Hướng ngoại (Thang E)' : 'Extraversion (E Scale)',
           score: extScore,
           maxScore: 24,
-          levelLabel: extScore > 12 ? (isVi ? 'Hướng ngoại' : 'Extraverted') : (isVi ? 'Hướng nội' : 'Introverted'),
-          levelColor: extScore > 12 ? '#10B981' : '#3B82F6',
-          description: extScore > 12
+          levelLabel: extScore >= 12 ? (isVi ? 'Hướng ngoại' : 'Extraverted') : (isVi ? 'Hướng nội' : 'Introverted'),
+          levelColor: extScore >= 12 ? '#10B981' : '#3B82F6',
+          description: extScore >= 12
             ? isVi
               ? 'Bạn có xu hướng hành vi năng động, cởi mở, thích khám phá điều mới mẻ và dễ dàng tương tác với thế giới bên ngoài.'
               : 'You tend towards an active, outgoing behavioral style, seeking excitement and engaging readily with your external environment.'
@@ -245,9 +245,9 @@ export function createEysenckDefinition(locale: Locale = 'en'): AssessmentDefini
           name: isVi ? 'Thang Bất ổn cảm xúc (Thang N)' : 'Neuroticism (N Scale)',
           score: neuScore,
           maxScore: 24,
-          levelLabel: neuScore > 12 ? (isVi ? 'Nhạy cảm cao' : 'High Reactivity') : (isVi ? 'Cảm xúc ổn định' : 'Emotional Stability'),
-          levelColor: neuScore > 12 ? '#F59E0B' : '#10B981',
-          description: neuScore > 12
+          levelLabel: neuScore >= 12 ? (isVi ? 'Nhạy cảm cao' : 'High Reactivity') : (isVi ? 'Cảm xúc ổn định' : 'Emotional Stability'),
+          levelColor: neuScore >= 12 ? '#F59E0B' : '#10B981',
+          description: neuScore >= 12
             ? isVi
               ? 'Hệ thần kinh của bạn phản ứng nhạy bén trước áp lực và biến đổi cảm xúc, phản ánh sự nhạy cảm sâu sắc và phong phú.'
               : 'Your nervous system responds keenly to stress and emotional shifts, reflecting deep sensitivity and vivid responsiveness.'

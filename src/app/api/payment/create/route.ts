@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPayOS } from '@/lib/payos';
 import { getCloudConfig, savePayOSOrderMapping, normalizeAnonymousKey } from '@/lib/cloudStore';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit({ key: `payment:${ip}`, limit: 10, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.' },
+        { status: 429 }
+      );
+    }
+
     const payos = getPayOS();
     if (!payos) {
       return NextResponse.json(

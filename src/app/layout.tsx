@@ -1,7 +1,9 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import Script from 'next/script';
 import { I18nProvider } from '@/i18n/I18nContext';
 import { AnonymousProvider } from '@/context/AnonymousContext';
+import { GA_MEASUREMENT_ID } from '@/lib/ga4';
 
 export const metadata: Metadata = {
   title: 'PsyQuizz — Know Your Mind, Discover Yourself',
@@ -32,6 +34,20 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-brand-cosmic text-white selection:bg-brand-purple selection:text-white antialiased min-h-screen">
+        {GA_MEASUREMENT_ID && (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+              strategy="afterInteractive"
+            />
+            <Script id="psyquizz-ga4" strategy="afterInteractive">
+              {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', '${GA_MEASUREMENT_ID}', { anonymize_ip: true });`}
+            </Script>
+          </>
+        )}
         <I18nProvider>
           <AnonymousProvider>
             {children}

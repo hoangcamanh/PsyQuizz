@@ -41,7 +41,8 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
     loginWithAccount,
     logoutAdmin,
     logoutAccount,
-    unlinkAccount
+    unlinkAccount,
+    purgeAllSessionData
   } = useAnonymous();
   const { locale } = useTranslation();
   const language = locale;
@@ -62,6 +63,9 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
 
   // Tab 2: Account Binding & Login state
   const [accountSubMode, setAccountSubMode] = useState<'create' | 'login'>('create');
+  const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
+  const [unlinkPassword, setUnlinkPassword] = useState('');
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
   const [regUsername, setRegUsername] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
@@ -389,6 +393,31 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
                     </p>
                   )}
                 </div>
+
+                {/* 1-Click Session Purge */}
+                <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-gray-400 leading-tight">
+                    {language === 'vi'
+                      ? 'Xóa sạch khóa hiện tại, lịch sử bài test & bản nháp trên máy này'
+                      : 'Wipe current key, test history & drafts on this device'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg =
+                        language === 'vi'
+                          ? 'Bạn có chắc muốn xóa toàn bộ phiên làm việc, lịch sử bài test và ghi chú trên trình duyệt này?'
+                          : 'Are you sure you want to purge your entire session, test history, and drafts on this browser?';
+                      if (window.confirm(msg)) {
+                        purgeAllSessionData();
+                        setIsOpen(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold shrink-0 cursor-pointer transition-all"
+                  >
+                    {language === 'vi' ? 'Xóa toàn bộ phiên' : 'Purge Session'}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -432,7 +461,11 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
 
                       <button
                         type="button"
-                        onClick={unlinkAccount}
+                        onClick={() => {
+                          setShowUnlinkConfirm((v) => !v);
+                          setUnlinkPassword('');
+                          setUnlinkError(null);
+                        }}
                         className="py-2.5 px-3.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-xs transition-all flex items-center justify-center gap-1 border border-rose-500/20 cursor-pointer"
                         title={language === 'vi' ? 'Hủy liên kết tài khoản này' : 'Unlink account'}
                       >
@@ -440,6 +473,46 @@ export default function AnonymousKeyBadge({ isMobile = false }: { isMobile?: boo
                         <span>{language === 'vi' ? 'Hủy liên kết' : 'Unlink'}</span>
                       </button>
                     </div>
+
+                    {showUnlinkConfirm && (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          setUnlinkError(null);
+                          const res = await unlinkAccount(unlinkPassword);
+                          if (!res.success) {
+                            setUnlinkError(res.message || (language === 'vi' ? 'Mật khẩu không đúng.' : 'Invalid password.'));
+                          } else {
+                            setShowUnlinkConfirm(false);
+                            setUnlinkPassword('');
+                          }
+                        }}
+                        className="p-3.5 rounded-2xl bg-rose-950/30 border border-rose-500/30 space-y-2.5"
+                      >
+                        <p className="text-[11px] text-rose-200">
+                          {language === 'vi'
+                            ? 'Nhập mật khẩu tài khoản để xác nhận hủy liên kết:'
+                            : 'Enter account password to confirm unlinking:'}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="password"
+                            required
+                            value={unlinkPassword}
+                            onChange={(e) => setUnlinkPassword(e.target.value)}
+                            placeholder={language === 'vi' ? 'Mật khẩu...' : 'Password...'}
+                            className="flex-1 bg-black/50 border border-white/15 focus:border-rose-400 rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {language === 'vi' ? 'Xác nhận' : 'Confirm'}
+                          </button>
+                        </div>
+                        {unlinkError && <p className="text-[11px] text-rose-300">{unlinkError}</p>}
+                      </form>
+                    )}
                   </div>
                 ) : (
                   /* NOT LINKED: FORM VIEW */

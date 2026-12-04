@@ -24,7 +24,7 @@ interface ExportReportModalProps {
       levelColor: string;
       recommendations: string[];
       emergencyNote?: string;
-      riskTier?: 'green' | 'yellow' | 'red';
+      riskTier?: 'green' | 'yellow' | 'orange' | 'red';
     };
   };
   locale?: string;

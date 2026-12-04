@@ -62,24 +62,20 @@ export function verifySePayWebhookAuth(req: NextRequest): {
   return { ok: true, status: 200 };
 }
 
+export function isAdminPinConfigured(): boolean {
+  return Boolean((process.env.ADMIN_PIN || '').trim());
+}
+
 /**
  * Verifies Master Admin PIN on the server.
+ * Requires ADMIN_PIN to be explicitly configured in environment variables.
  */
 export function verifyAdminPinServer(pin: string): boolean {
   const trimmed = (pin || '').trim();
-  if (!trimmed) return false;
-
   const customPin = (process.env.ADMIN_PIN || '').trim();
-  if (customPin) {
-    return safeEqual(trimmed, customPin);
-  }
+  if (!trimmed || !customPin) return false;
 
-  // Fallback pins when ADMIN_PIN is not explicitly configured yet
-  return (
-    safeEqual(trimmed, 'psyadmin2026') ||
-    safeEqual(trimmed, 'admin123') ||
-    safeEqual(trimmed, 'psyquizz')
-  );
+  return safeEqual(trimmed, customPin);
 }
 
 /**

@@ -25,7 +25,8 @@ import {
   AssessmentHistoryRecord, 
   getAssessmentHistory, 
   deleteAssessmentFromHistory, 
-  clearAllAssessmentHistory 
+  clearAllAssessmentHistory,
+  getDaysSinceLastDass21
 } from '@/lib/assessmentHistory';
 import { useTranslation } from '@/i18n/I18nContext';
 import CrossScaleReportModal from '@/components/CrossScaleReportModal';
@@ -83,6 +84,8 @@ export default function AssessmentHistoryModal({
     }
     return Array.from(seen.values());
   }, [history]);
+
+  const dassReminderDays = useMemo(() => getDaysSinceLastDass21(), [history]);
 
   // Extract DASS-21 chronology for Line Chart (sorted from oldest to newest)
   const dassHistoryChronological = useMemo(() => {
@@ -189,6 +192,33 @@ export default function AssessmentHistoryModal({
         {/* Modal Content Scroll Area */}
         <div className="p-7 sm:p-8 space-y-6 overflow-y-auto flex-1">
           <>
+              {/* 14-Day DASS-21 Retention Reminder Banner */}
+              {dassReminderDays !== null && (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-500/15 via-purple-500/15 to-transparent border border-teal-400/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold text-teal-300 flex items-center gap-1.5">
+                      <Clock className="w-4 h-4" />
+                      {locale === 'vi'
+                        ? `Đã ${dassReminderDays} ngày kể từ lần đo DASS-21 gần nhất`
+                        : `${dassReminderDays} days since your last DASS-21 check-in`}
+                    </span>
+                    <p className="text-xs text-gray-300">
+                      {locale === 'vi'
+                        ? 'Làm lại DASS-21 sau mỗi 14 ngày giúp bạn theo dõi biến thiên cảm xúc chính xác trên biểu đồ.'
+                        : 'Retaking DASS-21 every 14 days keeps your emotional trend chart up to date.'}
+                    </p>
+                  </div>
+                  <Link
+                    href="/assessment/dass-21"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs shrink-0 flex items-center gap-1.5"
+                  >
+                    <span>{locale === 'vi' ? 'Làm lại DASS-21 ngay' : 'Retake DASS-21'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+
               {/* Cross-Scale Psychological Synthesis Banner */}
               <div className="p-5 rounded-2xl bg-gradient-to-r from-purple-900/40 via-[#150c2e] to-teal-900/30 border border-purple-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">

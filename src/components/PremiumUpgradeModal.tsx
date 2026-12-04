@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { X, ExternalLink, Loader2, Check, Copy } from 'lucide-react';
 import { useAnonymous } from '@/context/AnonymousContext';
 import { useTranslation } from '@/i18n/I18nContext';
+import { trackLiveEvent } from '@/lib/realtimeAnalytics';
 import { getPricingConfig, savePricingConfig, SystemPricingConfig } from '@/config/pricing';
 
 interface PremiumUpgradeModalProps {
@@ -63,6 +64,7 @@ export default function PremiumUpgradeModal({ isOpen, onClose }: PremiumUpgradeM
 
   const handleCreatePayment = async () => {
     if (!anonymousKey || anonymousKey === 'PQ-LOADING') return;
+    trackLiveEvent('click_upgrade', { plan: upgradePlan });
     setPaymentLoading(true);
     setPaymentError(null);
 

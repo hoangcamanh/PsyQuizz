@@ -20,7 +20,8 @@ interface AnonymousContextType {
   loginWithAccount: (username: string, password: string) => Promise<{ success: boolean; message: string; isAdmin?: boolean }>;
   logoutAdmin: () => void;
   logoutAccount: () => void;
-  unlinkAccount: () => Promise<void>;
+  unlinkAccount: (password: string) => Promise<{ success: boolean; message?: string }>;
+  purgeAllSessionData: () => void;
 }
 
 const AnonymousContext = createContext<AnonymousContextType | undefined>(undefined);
@@ -316,25 +317,33 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Unlink account from Cloud DB & browser
-  const unlinkAccount = async () => {
-    if (typeof window === 'undefined' || !accountInfo) return;
+  // Unlink account from Cloud DB & browser (requires password confirmation)
+  const unlinkAccount = async (password: string): Promise<{ success: boolean; message?: string }> => {
+    if (typeof window === 'undefined' || !accountInfo) {
+      return { success: false, message: 'Không có tài khoản đang liên kết.' };
+    }
     const cleanUser = accountInfo.username.trim().toLowerCase();
     try {
-      await fetch('/api/accounts', {
+      const res = await fetch('/api/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'unlink',
           username: cleanUser,
+          password,
           anonymousKey
         })
       });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        return { success: false, message: data?.message || 'Xác thực mật khẩu thất bại.' };
+      }
+      localStorage.removeItem(`${KEY_TO_ACCOUNT_PREFIX}${anonymousKey}`);
+      setAccountInfo(null);
+      return { success: true };
     } catch {
-      // silent
+      return { success: false, message: 'Lỗi kết nối máy chủ.' };
     }
-    localStorage.removeItem(`${KEY_TO_ACCOUNT_PREFIX}${anonymousKey}`);
-    setAccountInfo(null);
   };
 
   // Export Key as a downloadable text backup file
@@ -371,6 +380,41 @@ KEEP THIS KEY SAFE. This key is your cryptographic identity on PsyQuizz.
     URL.revokeObjectURL(url);
   };
 
+  // 1-Click Full Session Purge: wipes key, history, drafts, notes, and issues a clean session
+  const purgeAllSessionData = () => {
+    setAccountInfo(null);
+    setIsPlus(false);
+    setAiQuestionsUsed(0);
+
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+      setIsAdminUser(false);
+
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (
+          k &&
+          (k === STORAGE_KEY ||
+            k === 'psyquizz_assessment_history' ||
+            k.startsWith(AI_USAGE_PREFIX) ||
+            k.startsWith(KEY_TO_ACCOUNT_PREFIX) ||
+            k.startsWith('psyquizz_draft_') ||
+            k.startsWith('psyquizz_notes_'))
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+
+      const freshKey = generateAnonymousKey();
+      localStorage.setItem(STORAGE_KEY, freshKey);
+      setAnonymousKey(freshKey);
+      window.dispatchEvent(new CustomEvent('psyquizz_history_updated'));
+    }
+  };
+
   // Reset local quota cache (only used for dev testing)
   const resetQuotaForTesting = () => {
     setAiQuestionsUsed(0);
@@ -402,7 +446,8 @@ KEEP THIS KEY SAFE. This key is your cryptographic identity on PsyQuizz.
         loginWithAccount,
         logoutAdmin,
         logoutAccount,
-        unlinkAccount
+        unlinkAccount,
+        purgeAllSessionData
       }}
     >
       {children}

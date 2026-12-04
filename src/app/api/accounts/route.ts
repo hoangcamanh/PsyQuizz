@@ -9,20 +9,52 @@ import {
   unlinkCloudAccount
 } from '@/lib/cloudStore';
 import { hashAccountPassword, verifyAccountPassword } from '@/lib/serverAuth';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit({ key: `accounts:${ip}`, limit: 15, windowSeconds: 60 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const { action, username, password, anonymousKey } = body;
     const cleanUser = String(username || '').trim().toLowerCase();
 
     if (action === 'unlink') {
-      if (!cleanUser || !anonymousKey) {
-        return NextResponse.json({ success: false, message: 'Thiếu thông tin tài khoản.' }, { status: 400 });
+      const rawPwd = String(password || '');
+      const normKey = normalizeAnonymousKey(String(anonymousKey || ''));
+      if (!cleanUser || !normKey || !rawPwd) {
+        return NextResponse.json(
+          { success: false, message: 'Vui lòng nhập mật khẩu để xác nhận hủy liên kết.' },
+          { status: 400 }
+        );
       }
-      await unlinkCloudAccount(cleanUser, String(anonymousKey));
+
+      const accounts = await getAccountsMap();
+      const account = accounts[cleanUser];
+      if (!account || normalizeAnonymousKey(account.key) !== normKey) {
+        return NextResponse.json(
+          { success: false, message: 'Không tìm thấy liên kết tài khoản hợp lệ.' },
+          { status: 404 }
+        );
+      }
+
+      if (!verifyAccountPassword(rawPwd, account.passwordHash)) {
+        return NextResponse.json(
+          { success: false, message: 'Mật khẩu xác nhận không chính xác.' },
+          { status: 401 }
+        );
+      }
+
+      await unlinkCloudAccount(cleanUser, normKey);
       return NextResponse.json({ success: true });
     }
 

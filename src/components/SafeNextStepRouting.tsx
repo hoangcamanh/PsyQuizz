@@ -50,7 +50,7 @@ interface SafeNextStepRoutingProps {
     levelColor: string;
     recommendations: string[];
     emergencyNote?: string;
-    riskTier?: 'green' | 'yellow' | 'red';
+    riskTier?: 'green' | 'yellow' | 'orange' | 'red';
   };
   assessmentTitle?: string;
   assessmentId?: string;
@@ -228,21 +228,27 @@ export default function SafeNextStepRouting({
     return 'dass-balanced';
   }, [assessmentId, assessmentTitle, scores]);
 
-  // Deduce Risk Tier dynamically
-  const riskTier = useMemo<'green' | 'yellow' | 'red'>(() => {
+  // Deduce 4-Level Risk Tier dynamically (green / yellow / orange / red)
+  const riskTier = useMemo<'green' | 'yellow' | 'orange' | 'red'>(() => {
     if (actionGuide?.riskTier) return actionGuide.riskTier;
 
     const scoreList = Object.values(scores || {});
-    const isSevere = scoreList.some((s) => {
+    const isExtremelySevere = scoreList.some((s) => {
+      const lbl = (s.levelLabel || '').toLowerCase();
+      return lbl.includes('rất nặng') || lbl.includes('extremely severe');
+    });
+    if (isExtremelySevere) return 'red';
+
+    const isOrange = scoreList.some((s) => {
       const lbl = (s.levelLabel || '').toLowerCase();
       return (
-        lbl.includes('rất nặng') ||
         lbl.includes('nặng') ||
         lbl.includes('severe') ||
-        lbl.includes('extremely severe')
+        lbl.includes('dương tính') ||
+        lbl.includes('positive screen')
       );
     });
-    if (isSevere) return 'red';
+    if (isOrange) return 'orange';
 
     const isModerate = scoreList.some((s) => {
       const lbl = (s.levelLabel || '').toLowerCase();
@@ -333,7 +339,7 @@ export default function SafeNextStepRouting({
           products: [
             { id: 'tea-chamomile', icon: Coffee, color: '#f59e0b', title: isVi ? 'Trà Thảo Mộc Hoa Cúc & Lavender' : 'Chamomile & Lavender Herbal Tea', category: isVi ? 'Xoa Dịu Hệ Thần Kinh' : 'Nervous System Soothing', desc: isVi ? 'Hợp chất Apigenin tự nhiên gắn kết thụ thể GABA trong não, hạ mức cortisol và kích thích cảm giác bình an.' : 'Natural apigenin flavonoids bind to GABA receptors, dampening cortisol and promoting restful pre-sleep calmness.', benefit: isVi ? 'Giảm 28% lo âu thoáng qua & cải thiện độ sâu giấc ngủ' : 'Reduces situational anxiety & boosts deep sleep latency', tag: isVi ? 'Lựa chọn số 1' : 'Top Choice', link: 'https://shopee.vn/search?keyword=tra%20hoa%20cuc%20lavender' },
             { id: 'weighted-blanket', icon: Shield, color: '#6366f1', title: isVi ? 'Chăn Trọng Lực Giảm Lo Âu (Weighted Blanket)' : 'Deep Pressure Touch Weighted Blanket', category: isVi ? 'Liệu Pháp Tiếp Xúc Sâu' : 'Sensory Compression Therapy', desc: isVi ? 'Trọng lượng phân bổ đều tạo hiệu ứng ôm bọc tự nhiên (DPT), kích thích giải phóng serotonin và làm dịu phản ứng giật mình.' : 'Evenly distributed pressure stimulates deep touch receptors, promoting serotonin release and quieting hypervigilance.', benefit: isVi ? 'Cắt cơn hồi hộp ban đêm & mang lại cảm giác an toàn tuyệt đối' : 'Soothes nocturnal restlessness and restores psychological safety', tag: isVi ? 'Khuyên dùng' : 'Recommended', link: 'https://shopee.vn/search?keyword=chan%20trong%20luc' },
-            { id: 'book-untethered', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Cởi Trói Linh Hồn" & "Dám Bị Ghét"' : '"The Untethered Soul" & "The Courage to Be Disliked"', category: isVi ? 'Tâm Lý Học Nhận Thức' : 'Cognitive Insight', desc: isVi ? 'Phương pháp quan sát những tiếng nói lo lắng bên trong mà không đồng nhất bản thân với nỗi sợ hãi.' : 'Mindful frameworks to observe anxious mental dialogue without confusing internal fears for personal truth.', benefit: isVi ? 'Giải tỏa nỗi sợ bị phán xét & làm chủ tâm trí' : 'Overcomes fear of external judgment and builds inner calm', tag: isVi ? 'Sách gối đầu giường' : 'Essential Read', link: 'https://tiki.vn/search?q=coi+troi+linh+hon' },
+            { id: 'book-untethered', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Cởi Trói Linh Hồn" & "Dám Bị Ghét"' : '"The Untethered Soul" & "The Courage to Be Disliked"', category: isVi ? 'Tâm Lý Học Nhận Thức' : 'Cognitive Insight', desc: isVi ? 'Phương pháp quan sát những tiếng nói lo lắng bên trong mà không đồng nhất bản thân với nỗi sợ hãi.' : 'Mindful frameworks to observe anxious mental dialogue without confusing internal fears for personal truth.', benefit: isVi ? 'Giải tỏa nỗi sợ bị phán xét & làm chủ tâm trí' : 'Overcomes fear of external judgment and builds inner calm', tag: isVi ? 'Sách gối đầu giường' : 'Essential Read', link: 'https://www.lazada.vn/catalog/?q=coi+troi+linh+hon' },
             { id: 'theta-binaural', icon: Headphones, color: '#14b8a6', title: isVi ? 'Sóng Não Theta & Tiếng Mưa Pink Noise' : 'Theta Wave & Pink Noise Soundscape', category: isVi ? 'Âm Thanh Trị Liệu' : 'Acoustic Sound Therapy', desc: isVi ? 'Dải tần số âm thanh Theta giúp kéo não bộ đang ở tần số Beta hoảng loạn về trạng thái bình yên sâu.' : 'Gentle acoustic frequencies guide rapid beta stress rhythms into deep, restorative theta brainwaves.', benefit: isVi ? 'Xoa dịu tim đập nhanh chỉ sau 10 phút lắng nghe' : 'Calms rapid pulse within 10 minutes of active listening', tag: isVi ? 'Miễn phí' : 'Free Access', link: 'https://www.youtube.com/results?search_query=theta+waves+anxiety+relief' }
           ]
         };
@@ -403,7 +409,7 @@ export default function SafeNextStepRouting({
           products: [
             { id: 'sad-lamp', icon: Sun, color: '#f59e0b', title: isVi ? 'Đèn Liệu Pháp Ánh Sáng Mặt Trời (SAD Lamp 10,000 Lux)' : '10,000 Lux Circadian Light Therapy Lamp', category: isVi ? 'Liệu Pháp Quang Học' : 'Circadian Phototherapy', desc: isVi ? 'Mô phỏng ánh sáng mặt trời tự nhiên không chứa tia UV, kích thích tế bào võng mạc tiết Serotonin và xua tan u uất.' : 'Emits UV-free daylight-spectrum luminosity, stimulating retinal cells to synthesize daytime serotonin and lift mood.', benefit: isVi ? 'Cải thiện mức năng lượng buổi sáng & giảm uể oải' : 'Boosts morning alertness and curbs seasonal depressive fatigue', tag: isVi ? 'Hiệu quả cao' : 'High Efficacy', link: 'https://shopee.vn/search?keyword=den%20quang%20tri%20lieu%20sad%20lamp' },
             { id: 'citrus-oil', icon: Flame, color: '#ea580c', title: isVi ? 'Tinh Dầu Vỏ Cam Ngọt (Sweet Orange) & Bạc Hà' : 'Sweet Orange & Peppermint Essential Oil', category: isVi ? 'Hương Thơm Kích Hoạt Thần Kinh' : 'Invigorating Aromatherapy', desc: isVi ? 'Hợp chất Limonene trong cam ngọt kích hoạt thụ thể khứu giác chuyển tín hiệu phấn chấn trực tiếp lên hệ viền não bộ.' : 'Natural limonene terpenes invigorate olfactory nerves, sending uplifting emotional signals to the brain limbic system.', benefit: isVi ? 'Xua tan cảm giác thờ ơ, u ám trong không gian phòng' : 'Disperses apathy and freshens mental energy', tag: isVi ? 'Khuyên dùng' : 'Recommended', link: 'https://shopee.vn/search?keyword=tinh%20dau%20cam%20ngot' },
-            { id: 'book-compassion', icon: BookOpen, color: '#ec4899', title: isVi ? 'Sách "Tự Trắc Ẩn (Self-Compassion)" & "Hiểu Về Trái Tim"' : '"Self-Compassion" by Kristin Neff & "Understanding the Heart"', category: isVi ? 'Thấu Cảm Bản Thân' : 'Empathetic Healing', desc: isVi ? 'Hướng dẫn dừng dằn vặt bản thân, chuyển đổi kẻ chỉ trích nội tâm thành một người bạn thấu hiểu đầy lòng trắc ẩn.' : 'Guides you to disarm the inner critic and cultivate unconditional gentleness toward your vulnerable moments.', benefit: isVi ? 'Chữa lành cảm giác tự ti, vô dụng và kiệt quệ tinh thần' : 'Heals self-blame and emotional numbness', tag: isVi ? 'Chữa lành' : 'Healing Read', link: 'https://tiki.vn/search?q=tu+trac+an+kristin+neff' },
+            { id: 'book-compassion', icon: BookOpen, color: '#ec4899', title: isVi ? 'Sách "Tự Trắc Ẩn (Self-Compassion)" & "Hiểu Về Trái Tim"' : '"Self-Compassion" by Kristin Neff & "Understanding the Heart"', category: isVi ? 'Thấu Cảm Bản Thân' : 'Empathetic Healing', desc: isVi ? 'Hướng dẫn dừng dằn vặt bản thân, chuyển đổi kẻ chỉ trích nội tâm thành một người bạn thấu hiểu đầy lòng trắc ẩn.' : 'Guides you to disarm the inner critic and cultivate unconditional gentleness toward your vulnerable moments.', benefit: isVi ? 'Chữa lành cảm giác tự ti, vô dụng và kiệt quệ tinh thần' : 'Heals self-blame and emotional numbness', tag: isVi ? 'Chữa lành' : 'Healing Read', link: 'https://www.lazada.vn/catalog/?q=tu+trac+an+kristin+neff' },
             { id: 'gratitude-journal', icon: Sparkles, color: '#10b981', title: isVi ? 'Sổ Tay Nhật Ký Biết Ơn 5 Phút (Five Minute Journal)' : 'The 5-Minute Daily Gratitude & Micro-Wins Journal', category: isVi ? 'Tâm Lý Học Tích Cực' : 'Positive Psychology', desc: isVi ? 'Thiết kế câu hỏi tối giản không gây áp lực, giúp não bộ tái thiết lập khả năng nhận diện những điều tốt đẹp vi mô.' : 'Low-friction structured prompts designed to gently retrain depressed neural circuits toward micro-gratitude.', benefit: isVi ? 'Tạo lập chuỗi thành tựu nhỏ và tái tạo niềm hy vọng' : 'Builds consistent micro-accomplishments and restores hope', tag: isVi ? 'Bán chạy nhất' : 'Best Seller', link: 'https://shopee.vn/search?keyword=five%20minute%20journal' }
           ]
         };
@@ -478,7 +484,7 @@ export default function SafeNextStepRouting({
             { id: 'visual-timer', icon: Clock, color: '#ef4444', title: isVi ? 'Đồng Hồ Đếm Ngược Trực Quan Đĩa Màu (Visual Timer)' : '60-Minute Visual Countdown Rainbow Timer', category: isVi ? 'Công Cụ Chống Mù Thời Gian' : 'Time-Blindness Aid', desc: isVi ? 'Hiển thị lượng thời gian trôi qua bằng đĩa màu trực quan, giúp não bộ ADHD "nhìn thấy" thời gian và tập trung hoàn thành việc.' : 'Displays elapsed time as a disappearing colored disc, allowing ADHD minds to physically conceptualize time passing.', benefit: isVi ? 'Chấm dứt tê liệt khởi động việc & chống trễ hẹn hiệu quả' : 'Cures executive task paralysis and eliminates accidental late starts', tag: isVi ? 'Thiết yếu cho ADHD' : 'ADHD Essential', link: 'https://shopee.vn/search?keyword=dong%20ho%20visual%20timer' },
             { id: 'fidget-tool', icon: Zap, color: '#3b82f6', title: isVi ? 'Đồ Bấm Giải Tỏa Bồn Chồn (Fidget Cube & Infinity Cube)' : 'Tactile Fidget Cube & Alloy Infinity Cube', category: isVi ? 'Giải Phóng Năng Lượng Tay Chân' : 'Tactile Restlessness Outlet', desc: isVi ? 'Tạo kênh xả dopamine cho đôi tay bồn chồn ngọ nguậy, giúp não bộ duy trì sự tập trung thính giác trong các buổi học/họp.' : 'Gives restless fingers a quiet kinetic outlet, freeing prefrontal bandwidth to sustain auditory focus in meetings.', benefit: isVi ? 'Giảm 50% thói quen rung đùi, cắn móng tay khi căng thẳng' : 'Reduces leg bouncing and nail-biting during focus sessions', tag: isVi ? 'Khuyên dùng' : 'Top Rated', link: 'https://shopee.vn/search?keyword=fidget%20cube' },
             { id: 'anc-headphones', icon: Headphones, color: '#6366f1', title: isVi ? 'Tai Nghe Chống Ồn Chủ Động (Active Noise Cancelling)' : 'Over-Ear Active Noise-Cancelling (ANC) Headphones', category: isVi ? 'Triệt Tiêu Âm Thanh Xao Nhãng' : 'Sensory Isolation Shield', desc: isVi ? 'Tạo không gian cách ly âm thanh tuyệt đối khỏi tiếng gõ bàn phím, tiếng nói chuyện xung quanh để bảo vệ trạng thái dòng chảy (Flow).' : 'Creates an impenetrable acoustic sanctuary, shielding fragile ADHD attention from environmental distractions.', benefit: isVi ? 'Duy trì trạng thái làm việc sâu (Deep Work) liên tục' : 'Protects deep work flow from unexpected office interruptions', tag: isVi ? 'Đầu tư xứng đáng' : 'Best Investment', link: 'https://shopee.vn/search?keyword=tai%20nghe%20chong%20on%20anc' },
-            { id: 'book-adhd', icon: BookOpen, color: '#10b981', title: isVi ? 'Sách "Hiểu Về ADHD Ở Người Lớn" & "Chiến Thắng Cơn Trì Hoãn"' : '"Driven to Distraction" & "Atomic Habits"', category: isVi ? 'Chiến Lược Chức Năng Điều Hành' : 'Executive Strategy', desc: isVi ? 'Cơ sở thần kinh học hành vi giải thích tại sao bạn trì hoãn và các bí quyết tổ chức cuộc sống không dựa vào ý chí suông.' : 'Neurobehavioral science explaining ADHD friction and actionable frameworks to structure life with ease.', benefit: isVi ? 'Thấu hiểu bản thân & biến khác biệt thành sức mạnh sáng tạo' : 'Transforms neurodivergent traits into creative superpowers', tag: isVi ? 'Sách nền tảng' : 'Must Read', link: 'https://tiki.vn/search?q=driven+to+distraction' }
+            { id: 'book-adhd', icon: BookOpen, color: '#10b981', title: isVi ? 'Sách "Hiểu Về ADHD Ở Người Lớn" & "Chiến Thắng Cơn Trì Hoãn"' : '"Driven to Distraction" & "Atomic Habits"', category: isVi ? 'Chiến Lược Chức Năng Điều Hành' : 'Executive Strategy', desc: isVi ? 'Cơ sở thần kinh học hành vi giải thích tại sao bạn trì hoãn và các bí quyết tổ chức cuộc sống không dựa vào ý chí suông.' : 'Neurobehavioral science explaining ADHD friction and actionable frameworks to structure life with ease.', benefit: isVi ? 'Thấu hiểu bản thân & biến khác biệt thành sức mạnh sáng tạo' : 'Transforms neurodivergent traits into creative superpowers', tag: isVi ? 'Sách nền tảng' : 'Must Read', link: 'https://www.lazada.vn/catalog/?q=driven+to+distraction' }
           ]
         };
 
@@ -546,7 +552,7 @@ export default function SafeNextStepRouting({
           products: [
             { id: 'fidget-gear', icon: Zap, color: '#f97316', title: isVi ? 'Con Quay Bánh Răng Kim Loại (Fidget Spinner Hợp Kim)' : 'Alloy Mechanical Gear Fidget Spinner', category: isVi ? 'Xả Bồn Chồn Bàn Tay' : 'Tactile Kinetic Tool', desc: isVi ? 'Vòng bi êm ái quay liên tục tạo xúc giác ổn định, giúp tay xả bồn chồn mà mắt và tai vẫn tập trung theo dõi bài giảng/cuộc họp.' : 'Heavy alloy precision bearings spin silently, satisfying physical kinetic urge while listening.', benefit: isVi ? 'Chấm dứt thói quen bấm bút, gõ bàn gây ồn' : 'Replaces pen clicking and desk tapping with quiet motion', tag: isVi ? 'Xả năng lượng' : 'Kinetic Choice', link: 'https://shopee.vn/search?keyword=con%20quay%20fidget%20spinner' },
             { id: 'acupressure-mat', icon: Activity, color: '#10b981', title: isVi ? 'Thảm Gai Bấm Huyệt Chân Đứng Làm Việc' : 'Acupressure Standing Foot Mat', category: isVi ? 'Kích Hoạt Thần Kinh Xúc Giác' : 'Proprioceptive Stimulation', desc: isVi ? 'Đặt dưới bàn làm việc để kích thích huyệt đạo gan bàn chân, giúp cơ thể tiếp đất (Grounding) và giảm cảm giác bồn chồn chân.' : 'Stimulates foot plantar receptors, delivering grounding proprioceptive feedback to calm hyperactive legs.', benefit: isVi ? 'Tăng lưu thông máu & kích hoạt sự tỉnh táo tự nhiên' : 'Enhances blood flow and natural physiological alertness', tag: isVi ? 'Khuyên dùng' : 'Ergonomic', link: 'https://shopee.vn/search?keyword=tham%20bam%20huyet%20chan' },
-            { id: 'book-adhd-body', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Bộ Não Của Người ADHD" & "Kỷ Luật Tự Giác"' : '"Taking Charge of Adult ADHD" by Dr. Russell Barkley', category: isVi ? 'Cẩm Nang Lâm Sàng' : 'Clinical Wisdom', desc: isVi ? 'Hướng dẫn từ chuyên gia hàng đầu thế giới về cách điều tiết xung động và bảo vệ các mối quan hệ khỏi sự vội vã.' : 'World-renowned authority Dr. Barkley explains behavioral scaffolding to master impulsive emotional tendencies.', benefit: isVi ? 'Học cách làm chủ phản ứng thần kinh bẩm sinh' : 'Master your biological emotional reflexes effectively', tag: isVi ? 'Cẩm nang cốt lõi' : 'Core Handbook', link: 'https://tiki.vn/search?q=russell+barkley' },
+            { id: 'book-adhd-body', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Bộ Não Của Người ADHD" & "Kỷ Luật Tự Giác"' : '"Taking Charge of Adult ADHD" by Dr. Russell Barkley', category: isVi ? 'Cẩm Nang Lâm Sàng' : 'Clinical Wisdom', desc: isVi ? 'Hướng dẫn từ chuyên gia hàng đầu thế giới về cách điều tiết xung động và bảo vệ các mối quan hệ khỏi sự vội vã.' : 'World-renowned authority Dr. Barkley explains behavioral scaffolding to master impulsive emotional tendencies.', benefit: isVi ? 'Học cách làm chủ phản ứng thần kinh bẩm sinh' : 'Master your biological emotional reflexes effectively', tag: isVi ? 'Cẩm nang cốt lõi' : 'Core Handbook', link: 'https://www.lazada.vn/catalog/?q=russell+barkley+adhd' },
             { id: 'brown-noise', icon: Headphones, color: '#06b6d4', title: isVi ? 'Âm Thanh Brown Noise Tần Số Trầm Chống Xao Nhãng' : 'Deep Brown Noise Acoustic Flow', category: isVi ? 'Âm Thanh Trị Liệu' : 'Sound Therapy', desc: isVi ? 'Dải âm trầm đều đặn như tiếng động cơ máy bay giúp xoa dịu tiếng ồn xung động bên trong não bộ.' : 'Heavy low-frequency continuous resonance that quiets restless ADHD brain hyperactivity.', benefit: isVi ? 'Làm dịu tâm trí gấp gáp chỉ sau 5 phút' : 'Soothes restless rushing thoughts within 5 minutes', tag: isVi ? 'Miễn phí' : 'Free Access', link: 'https://www.youtube.com/results?search_query=brown+noise+for+adhd' }
           ]
         };
@@ -618,7 +624,7 @@ export default function SafeNextStepRouting({
           products: [
             { id: 'bóng-massage', icon: Activity, color: '#f59e0b', title: isVi ? 'Bóng Massage Gai Bóp Tay Xả Căng Thẳng' : 'High-Density Grip & Stress Release Ball', category: isVi ? 'Xả Năng Lượng Bàn Tay' : 'Stress Release Aid', desc: isVi ? 'Chất liệu cao su đàn hồi cao giúp bàn tay siết xả năng lượng dồn nén khi gặp tình huống bực bội hoặc họp căng thẳng.' : 'High-resilience grip ball to channel tense autonomic surges during high-pressure meetings.', benefit: isVi ? 'Hạ cơn nóng giận tức thì mà vẫn giữ phong thái lịch thiệp' : 'Diffuses acute situational frustration smoothly', tag: isVi ? 'Hạ nhiệt tức thì' : 'Immediate Relief', link: 'https://shopee.vn/search?keyword=bong%20bop%20xa%20stress' },
             { id: 'tea-lotus', icon: Coffee, color: '#10b981', title: isVi ? 'Trà Tâm Sen & Lạc Tiên Thanh Nhiệt Thần Kinh' : 'Lotus Seed & Mint Cooling Herbal Tea', category: isVi ? 'Thảo Mộc Thanh Nhiệt' : 'Cooling Botanicals', desc: isVi ? 'Giúp thanh lọc nhiệt lượng cơ thể, ổn định huyết áp và xoa dịu cảm giác bốc hỏa cho người mang khí chất nóng nảy.' : 'Traditional cooling botanicals that balance blood pressure and ease internal somatic heat.', benefit: isVi ? 'Giúp ngủ ngon sâu giấc sau những ngày làm việc quyết liệt' : 'Promotes restorative sleep after intense competitive days', tag: isVi ? 'Khuyên dùng' : 'Recommended', link: 'https://shopee.vn/search?keyword=tra%20tam%20sen' },
-            { id: 'book-thinking-fast', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Tư Duy Nhanh Và Chậm" (Daniel Kahneman)' : '"Thinking, Fast and Slow" by Daniel Kahneman', category: isVi ? 'Kinh Điển Hành Vi' : 'Behavioral Science', desc: isVi ? 'Hiểu rõ bẫy của Hệ thống 1 (phản xạ cảm xúc nhanh) và kích hoạt Hệ thống 2 (suy xét logic thấu đáo).' : 'Uncovers biases of fast impulsive System 1 thinking and teaches mastery of deliberative System 2 logic.', benefit: isVi ? 'Tránh các sai lầm nóng vội trong kinh doanh và quan hệ' : 'Prevents impulsive missteps in negotiations and relationships', tag: isVi ? 'Sách nền tảng' : 'Foundational', link: 'https://tiki.vn/search?q=tu+duy+nhanh+va+cham' },
+            { id: 'book-thinking-fast', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Tư Duy Nhanh Và Chậm" (Daniel Kahneman)' : '"Thinking, Fast and Slow" by Daniel Kahneman', category: isVi ? 'Kinh Điển Hành Vi' : 'Behavioral Science', desc: isVi ? 'Hiểu rõ bẫy của Hệ thống 1 (phản xạ cảm xúc nhanh) và kích hoạt Hệ thống 2 (suy xét logic thấu đáo).' : 'Uncovers biases of fast impulsive System 1 thinking and teaches mastery of deliberative System 2 logic.', benefit: isVi ? 'Tránh các sai lầm nóng vội trong kinh doanh và quan hệ' : 'Prevents impulsive missteps in negotiations and relationships', tag: isVi ? 'Sách nền tảng' : 'Foundational', link: 'https://www.lazada.vn/catalog/?q=tu+duy+nhanh+va+cham' },
             { id: 'sound-waterfall', icon: Headphones, color: '#06b6d4', title: isVi ? 'Âm Thanh Thác Nước Tự Nhiên (Cascade Soundscape)' : 'Mountain Waterfall Natural Acoustic Ambience', category: isVi ? 'Âm Thanh Trị Liệu' : 'Sound Ambience', desc: isVi ? 'Âm thanh dòng nước cuộn mát lành giúp hạ nhiệt độ tâm trí, mang lại cảm giác thanh thản sảng khoái.' : 'Rushing mountain stream acoustics that mentally refresh and cool down an overheated nervous system.', benefit: isVi ? 'Cân bằng tâm trạng chỉ sau 10 phút lắng nghe' : 'Restores mental composure within 10 minutes', tag: isVi ? 'Miễn phí' : 'Free Access', link: 'https://www.youtube.com/results?search_query=waterfall+sound+relaxation' }
           ]
         };
@@ -688,7 +694,7 @@ export default function SafeNextStepRouting({
           products: [
             { id: 'habit-journal', icon: Layers, color: '#10b981', title: isVi ? 'Sổ Lập Kế Hoạch Mục Tiêu & Theo Dõi Thói Quen' : 'Vibrant Goal-Setting & Habit Streak Planner', category: isVi ? 'Quy Hoạch Kỷ Luật' : 'Productivity Tool', desc: isVi ? 'Thiết kế bố cục trực quan sinh động giúp người hoạt bát biến các ý tưởng bộc phát thành kế hoạch hành động cụ thể từng tuần.' : 'Visually structured planner designed to translate spontaneous creativity into disciplined weekly execution.', benefit: isVi ? 'Giúp kiên trì theo đuổi mục tiêu dài hạn đến cùng' : 'Anchors long-term follow-through on visionary goals', tag: isVi ? 'Bán chạy nhất' : 'Best Seller', link: 'https://shopee.vn/search?keyword=so%20planner%20muc%20tieu' },
             { id: 'cube-timer', icon: Clock, color: '#3b82f6', title: isVi ? 'Đồng Hồ Khối Pomodoro Xoay Đa Năng' : 'Hexagonal Gravity Flip Pomodoro Focus Timer', category: isVi ? 'Hỗ Trợ Tập Trung' : 'Focus Aid', desc: isVi ? 'Chỉ cần xoay mặt số là bắt đầu đếm giờ; tiện lợi, thú vị và loại bỏ hoàn toàn cảm giác gò bó khô khan khi làm việc.' : 'Fun gravity-flip timer that turns tedious work blocks into an engaging, gamified rhythm effortlessly.', benefit: isVi ? 'Duy trì sự tập trung đơn nhiệm suốt 25 phút' : 'Sustains single-task focus for 25 continuous minutes', tag: isVi ? 'Khuyên dùng' : 'Recommended', link: 'https://shopee.vn/search?keyword=dong%20ho%20pomodoro%20xoay' },
-            { id: 'book-atomic', icon: BookOpen, color: '#f59e0b', title: isVi ? 'Sách "Thay Đổi Tí Hon, Hiệu Quả Bất Ngờ (Atomic Habits)"' : '"Atomic Habits" by James Clear', category: isVi ? 'Kỹ Năng Hành Vi' : 'Behavioral Science', desc: isVi ? 'Chiến lược xây dựng thói quen tốt và từ bỏ thói quen xấu thông qua các thay đổi vi mô 1% mỗi ngày.' : 'Actionable framework to build good habits and break distractions via tiny 1% daily adjustments.', benefit: isVi ? 'Xây dựng kỷ luật tự thân mà không cần dựa vào ý chí gượng ép' : 'Builds frictionless discipline without relying on fleeting willpower', tag: isVi ? 'Phải đọc' : 'Essential', link: 'https://tiki.vn/search?q=atomic+habits' },
+            { id: 'book-atomic', icon: BookOpen, color: '#f59e0b', title: isVi ? 'Sách "Thay Đổi Tí Hon, Hiệu Quả Bất Ngờ (Atomic Habits)"' : '"Atomic Habits" by James Clear', category: isVi ? 'Kỹ Năng Hành Vi' : 'Behavioral Science', desc: isVi ? 'Chiến lược xây dựng thói quen tốt và từ bỏ thói quen xấu thông qua các thay đổi vi mô 1% mỗi ngày.' : 'Actionable framework to build good habits and break distractions via tiny 1% daily adjustments.', benefit: isVi ? 'Xây dựng kỷ luật tự thân mà không cần dựa vào ý chí gượng ép' : 'Builds frictionless discipline without relying on fleeting willpower', tag: isVi ? 'Phải đọc' : 'Essential', link: 'https://www.lazada.vn/catalog/?q=atomic+habits' },
             { id: 'candle-citrus', icon: Flame, color: '#ec4899', title: isVi ? 'Nến Thơm Hương Cam Quýt & Hoa Nhài Phấn Chấn' : 'Uplifting Citrus & Jasmine Soy Scented Candle', category: isVi ? 'Hương Thơm Sáng Tạo' : 'Aromatherapy', desc: isVi ? 'Hương thơm tươi mới rạng rỡ mang lại bầu không khí tràn đầy sức sống cho góc làm việc sáng tạo.' : 'Radiant sweet floral notes that spark inspiration and maintain joyful mental alertness.', benefit: isVi ? 'Nạp lại năng lượng tinh thần sảng khoái' : 'Replenishes bright creative enthusiasm', tag: isVi ? 'Thơm ngát' : 'Vibrant Scent', link: 'https://shopee.vn/search?keyword=nen%20thom%20cam%20ngot' }
           ]
         };
@@ -755,7 +761,7 @@ export default function SafeNextStepRouting({
           productsHeaderVi: 'Dụng Cụ Chăm Sóc Tâm Hồn Nhạy Cảm & Không Gian Tĩnh Lặng',
           productsHeaderEn: 'Melancholic Soul Sanctuary & Reflective Creative Tools',
           products: [
-            { id: 'book-quiet-mel', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Trầm Lặng" & "Hiểu Về Trái Tim"' : '"Quiet: The Power of Introverts" & "The Gifts of Imperfection"', category: isVi ? 'Tâm Lý Học Chiều Sâu' : 'Depth Psychology', desc: isVi ? 'Tôn vinh giá trị của tâm hồn sâu sắc, giúp bạn chuyển đổi sự tự ti về tính cách nhạy cảm thành lòng tự hào chân thật.' : 'Honors the immense worth of sensitive intuition, transforming self-doubt into authentic quiet pride.', benefit: isVi ? 'Chữa lành cảm giác lạc lõng giữa thế giới ồn ào' : 'Validates inner depth in an over-stimulating world', tag: isVi ? 'Kinh điển' : 'Classic Read', link: 'https://tiki.vn/search?q=tram+lang+susan+cain' },
+            { id: 'book-quiet-mel', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Trầm Lặng" & "Hiểu Về Trái Tim"' : '"Quiet: The Power of Introverts" & "The Gifts of Imperfection"', category: isVi ? 'Tâm Lý Học Chiều Sâu' : 'Depth Psychology', desc: isVi ? 'Tôn vinh giá trị của tâm hồn sâu sắc, giúp bạn chuyển đổi sự tự ti về tính cách nhạy cảm thành lòng tự hào chân thật.' : 'Honors the immense worth of sensitive intuition, transforming self-doubt into authentic quiet pride.', benefit: isVi ? 'Chữa lành cảm giác lạc lõng giữa thế giới ồn ào' : 'Validates inner depth in an over-stimulating world', tag: isVi ? 'Kinh điển' : 'Classic Read', link: 'https://www.lazada.vn/catalog/?q=tram+lang+susan+cain' },
             { id: 'candle-frankincense', icon: Flame, color: '#10b981', title: isVi ? 'Nến Thơm Hương Trầm & Gỗ Đàn Hương Thanh Tịnh' : 'Frankincense & Sandalwood Meditative Candle', category: isVi ? 'Không Gian An Yên' : 'Sanctuary Ambiance', desc: isVi ? 'Hương thơm thảo mộc trầm lắng tạo nên một bầu không khí thiền vị, an toàn cho những giờ phút chiêm nghiệm nội tâm.' : 'Deep woody sacred aromas that craft an acoustic sanctuary for reflective reading and journaling.', benefit: isVi ? 'Xoa dịu nỗi buồn man mác và giúp tâm trí thanh tịnh' : 'Soothes tender melancholic moods and centers the spirit', tag: isVi ? 'Thư giãn sâu' : 'Deep Peace', link: 'https://shopee.vn/search?keyword=nen%20thom%20go%20dan%20huong' },
             { id: 'leather-journal', icon: Layers, color: '#f59e0b', title: isVi ? 'Sổ Tay Nhật Ký Bìa Da Thủ Công Giấy Cổ Điển' : 'Handcrafted Vintage Leather Soul Journal', category: isVi ? 'Nhật Ký Cảm Xúc' : 'Soul Journaling', desc: isVi ? 'Chất giấy dày dặn ấm áp giúp bạn tự do gửi gắm những dòng thơ, suy ngẫm sâu sắc và ghi lại hành trình cuộc đời.' : 'Warm textured pages inviting you to pour out poetry, deep observations, and intimate life milestones.', benefit: isVi ? 'Kênh xả cảm xúc riêng tư và thiêng liêng nhất' : 'A private, sacred haven for your deepest musings', tag: isVi ? 'Khuyên dùng' : 'Handmade', link: 'https://shopee.vn/search?keyword=so%20tay%20bia%20da%20vintage' },
             { id: 'sound-chopin', icon: Headphones, color: '#ec4899', title: isVi ? 'Tuyển Tập Piano Cổ Điển Chopin & Nhạc Không Lời Êm Dịu' : 'Nocturnes Piano & Gentle Classical Soundscape', category: isVi ? 'Âm Nhạc Chữa Lành' : 'Classical Healing', desc: isVi ? 'Những giai điệu piano du dương thanh tao nâng đỡ những tâm hồn tinh tế sau một ngày mệt nhoài.' : 'Timeless nocturne melodies that gently cradle sensitive neurology after demanding days.', benefit: isVi ? 'Xoa dịu hệ thần kinh và đưa vào giấc ngủ êm đềm' : 'Calms overstimulated nerves and eases you into rest', tag: isVi ? 'Miễn phí' : 'Free Access', link: 'https://www.youtube.com/results?search_query=chopin+nocturnes+for+relaxation' }
@@ -827,7 +833,7 @@ export default function SafeNextStepRouting({
           products: [
             { id: 'matcha-tea', icon: Coffee, color: '#10b981', title: isVi ? 'Trà Xanh Matcha Hữu Cơ Tỉnh Táo Nhẹ Nhàng' : 'Organic Ceremonial Japanese Matcha Powder', category: isVi ? 'Kích Hoạt Nhận Thức' : 'Cognitive Vitality', desc: isVi ? 'Hợp chất L-Theanine kết hợp caffein tự nhiên mang lại sự tỉnh táo minh mẫn bền bỉ suốt 6 tiếng mà không gây bồn chồn tim.' : 'Pure L-Theanine and clean caffeine provide 6 hours of calm, jitter-free sustained cognitive alertness.', benefit: isVi ? 'Đánh thức tinh thần hành động và xua tan sức ỳ' : 'Kindles sharp action drive and dissolves morning inertia', tag: isVi ? 'Tỉnh táo sạch' : 'Clean Energy', link: 'https://shopee.vn/search?keyword=matcha%20nhat%20ban%20organic' },
             { id: 'cards-challenge', icon: Target, color: '#0ea5e9', title: isVi ? 'Bộ Thẻ 52 Thử Thách Bứt Phá Vùng An Toàn' : '52 Comfort Zone Expansion Challenge Cards', category: isVi ? 'Phát Triển Bản Thân' : 'Growth Mindset', desc: isVi ? 'Mỗi tuần một hành động thử thách nhỏ giúp người điềm đạm rèn luyện lòng can đảm và mở rộng giới hạn năng lực.' : 'One micro-courage challenge per week designed to gently stretch comfort zones into confident leadership.', benefit: isVi ? 'Kích thích sự chủ động bứt phá đầy hào hứng' : 'Sparks proactive initiative with fun gamified steps', tag: isVi ? 'Đột phá' : 'Breakthrough', link: 'https://shopee.vn/search?keyword=the%20thu%20thach%20phat%20trien%20ban%20than' },
-            { id: 'book-dare-change', icon: BookOpen, color: '#f59e0b', title: isVi ? 'Sách "Dám Thay Đổi" & "Quy Tắc 5 Giây"' : '"The 5 Second Rule" by Mel Robbins & "The Courage to Act"', category: isVi ? 'Kỹ Năng Hành Động' : 'Action Philosophy', desc: isVi ? 'Phương pháp tâm lý học phá vỡ thói quen chần chừ, giúp bạn bắt tay vào thực hiện ngay lập tức.' : 'Simple behavioral trick to bypass hesitation and translate quiet potential into immediate real-world motion.', benefit: isVi ? 'Xóa bỏ hoàn toàn thói quen trì hoãn êm đềm' : 'Permanently ends the habit of passive waiting', tag: isVi ? 'Khuyên dùng' : 'Top Action Read', link: 'https://tiki.vn/search?q=quy+tac+5+giay+mel+robbins' },
+            { id: 'book-dare-change', icon: BookOpen, color: '#f59e0b', title: isVi ? 'Sách "Dám Thay Đổi" & "Quy Tắc 5 Giây"' : '"The 5 Second Rule" by Mel Robbins & "The Courage to Act"', category: isVi ? 'Kỹ Năng Hành Động' : 'Action Philosophy', desc: isVi ? 'Phương pháp tâm lý học phá vỡ thói quen chần chừ, giúp bạn bắt tay vào thực hiện ngay lập tức.' : 'Simple behavioral trick to bypass hesitation and translate quiet potential into immediate real-world motion.', benefit: isVi ? 'Xóa bỏ hoàn toàn thói quen trì hoãn êm đềm' : 'Permanently ends the habit of passive waiting', tag: isVi ? 'Khuyên dùng' : 'Top Action Read', link: 'https://www.lazada.vn/catalog/?q=quy+tac+5+giay+mel+robbins' },
             { id: 'smart-band', icon: Activity, color: '#6366f1', title: isVi ? 'Vòng Đeo Tay Đo Hoạt Động & Nhắc Nhở Vận Động' : 'Smart Fitness & Active Sedentary Reminder Band', category: isVi ? 'Thúc Đẩy Vận Động' : 'Activity Catalyst', desc: isVi ? 'Tự động rung nhẹ nhắc nhở bạn đứng dậy vận động khi ngồi yên quá 60 phút, giúp cơ thể luôn duy trì sự sống động.' : 'Gently buzzes when sedentary for over 60 mins, encouraging dynamic posture changes and energetic circulation.', benefit: isVi ? 'Duy trì năng lượng thể chất và phong độ ổn định' : 'Keeps body active and maintains steady physical vitality', tag: isVi ? 'Thiết bị hữu ích' : 'Helpful Tech', link: 'https://shopee.vn/search?keyword=vong%20tay%20thong%20minh' }
           ]
         };
@@ -898,7 +904,7 @@ export default function SafeNextStepRouting({
           productsHeaderVi: 'Góc Thấu Hiểu Nhân Cách Hướng Nội & Không Gian Tĩnh Lặng',
           productsHeaderEn: 'Introvert Sanctuary & Relational Wisdom Aids',
           products: [
-            { id: 'book-quiet-bfi', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Trầm Lặng (Quiet - Sức Mạnh Người Hướng Nội)"' : '"Quiet: The Power of Introverts" by Susan Cain', category: isVi ? 'Tâm Lý Học Nhân Cách' : 'Personality Psychology', desc: isVi ? 'Cuốn sách kinh điển thế giới thay đổi cách bạn nhìn nhận về sức mạnh tiềm ẩn của sự hướng nội và tĩnh tại.' : 'A global masterpiece celebrating the indispensable gifts and quiet genius of introspective personalities.', benefit: isVi ? 'Tự tin khẳng định giá trị bản thân trong thế giới ồn ào' : 'Empowers quiet confidence in a hyper-extroverted world', tag: isVi ? 'Kinh điển' : 'Classic Read', link: 'https://tiki.vn/search?q=tram+lang+susan+cain' },
+            { id: 'book-quiet-bfi', icon: BookOpen, color: '#8b5cf6', title: isVi ? 'Sách "Trầm Lặng (Quiet - Sức Mạnh Người Hướng Nội)"' : '"Quiet: The Power of Introverts" by Susan Cain', category: isVi ? 'Tâm Lý Học Nhân Cách' : 'Personality Psychology', desc: isVi ? 'Cuốn sách kinh điển thế giới thay đổi cách bạn nhìn nhận về sức mạnh tiềm ẩn của sự hướng nội và tĩnh tại.' : 'A global masterpiece celebrating the indispensable gifts and quiet genius of introspective personalities.', benefit: isVi ? 'Tự tin khẳng định giá trị bản thân trong thế giới ồn ào' : 'Empowers quiet confidence in a hyper-extroverted world', tag: isVi ? 'Kinh điển' : 'Classic Read', link: 'https://www.lazada.vn/catalog/?q=tram+lang+susan+cain' },
             { id: 'cards-reflection-bfi', icon: Compass, color: '#ec4899', title: isVi ? 'Bộ Thẻ Câu Hỏi Tự Vấn Tâm Lý & Kết Nối Sâu' : 'Reflective Conversation & Self-Discovery Cards', category: isVi ? 'Khám Phá Chiều Sâu' : 'Deep Connection Tool', desc: isVi ? 'Những câu hỏi tâm lý học gợi mở giúp bạn tự soi chiếu nội tâm hoặc tạo nên các cuộc trò chuyện ý nghĩa với tri kỷ.' : 'Psychologically crafted prompts sparking meaningful introspection and authentic heart-to-heart dialogues.', benefit: isVi ? 'Nâng cao trí tuệ cảm xúc (EQ) và thấu cảm sâu sắc' : 'Expands emotional intelligence and self-awareness', tag: isVi ? 'Độc đáo' : 'Unique Choice', link: 'https://shopee.vn/search?keyword=the%20cau%20hoi%20tam%20ly' },
             { id: 'bullet-journal-bfi', icon: Layers, color: '#14b8a6', title: isVi ? 'Sổ Tay Bìa Da Bullet Journal Tối Giản' : 'Minimalist Dotted Leather Bullet Journal', category: isVi ? 'Quy Hoạch Thói Quen' : 'Habit & Mind Architecture', desc: isVi ? 'Không gian ghi chép linh hoạt giúp bạn theo dõi nhịp cảm xúc, rèn luyện thói quen tự chủ và ghi lại các bài học nhân sinh.' : 'Flexible grid notebook to map internal emotional rhythms, track habits, and distill life reflections.', benefit: isVi ? 'Thiết lập trật tự tinh thần và lưu giữ hành trình trưởng thành' : 'Structures mental clarity and chronicles personal evolution', tag: isVi ? 'Thanh lịch' : 'Elegant', link: 'https://shopee.vn/search?keyword=so%20bullet%20journal' },
             { id: 'candle-eucalyptus-bfi', icon: Flame, color: '#10b981', title: isVi ? 'Nến Thơm Hương Trầm & Bạch Đàn (Eucalyptus & Frankincense)' : 'Frankincense & Eucalyptus Meditative Candle', category: isVi ? 'Không Gian Tĩnh Lặng' : 'Sanctuary Ambiance', desc: isVi ? 'Mùi hương gỗ trầm thanh tịnh tạo nên không gian an yên cho những giờ phút đọc sách, viết nhật ký và sạc lại pin xã hội.' : 'Porous frankincense notes foster an atmospheric haven for reading, reflection, and social recharging.', benefit: isVi ? 'Tạo ranh giới tách biệt khỏi xô bồ ồn ào bên ngoài' : 'Carves out a sensory boundary away from outside noise', tag: isVi ? 'Thư giãn' : 'Relaxing', link: 'https://shopee.vn/search?keyword=nen%20thom%20bach%20dan' }
@@ -1074,13 +1080,73 @@ export default function SafeNextStepRouting({
               </div>
 
               <div className="pt-2 flex items-center justify-between border-t border-white/10">
-                <span className="text-sm font-extrabold text-purple-300 font-mono tracking-wide">024 3869 3731</span>
+                <span className="text-sm font-extrabold text-purple-300 font-mono tracking-wide">0984 101 115 / 024 3869 3731</span>
                 <a
-                  href="tel:02438693731"
+                  href="tel:0984101115"
                   className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
                   <span>{isVi ? 'Gọi tư vấn' : 'Contact'}</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Hotline 3: Tổng đài Quốc gia 111 */}
+            <div className="p-5 rounded-2xl bg-black/40 border border-teal-500/30 hover:border-teal-500/50 transition-all flex flex-col justify-between space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-teal-300 uppercase tracking-wider">
+                    {isVi ? 'Tổng Đài Quốc Gia 111' : 'National Hotline 111'}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                    24/7
+                  </span>
+                </div>
+                <h4 className="text-sm font-bold text-white">
+                  {isVi ? 'Hỗ trợ Khủng hoảng & Bảo vệ Trẻ em / Thanh thiếu niên' : '24/7 National Crisis & Youth Support'}
+                </h4>
+                <p className="text-xs text-gray-400">
+                  {isVi ? 'Trực tổng đài toàn quốc 24/7, miễn phí cuộc gọi và bảo mật thông tin.' : 'Free nationwide 24/7 confidential support line.'}
+                </p>
+              </div>
+              <div className="pt-2 flex items-center justify-between border-t border-white/10">
+                <span className="text-sm font-extrabold text-teal-300 font-mono tracking-wide">111</span>
+                <a
+                  href="tel:111"
+                  className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  <span>{isVi ? 'Gọi 111' : 'Call 111'}</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Hotline 4: Cấp cứu 115 */}
+            <div className="p-5 rounded-2xl bg-black/40 border border-rose-500/30 hover:border-rose-500/50 transition-all flex flex-col justify-between space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-rose-300 uppercase tracking-wider">
+                    {isVi ? 'Cấp Cứu Y Tế Khẩn Cấp' : 'Medical Emergency 115'}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                    24/7
+                  </span>
+                </div>
+                <h4 className="text-sm font-bold text-white">
+                  {isVi ? 'Hỗ trợ Y tế Khẩn cấp Toàn quốc' : 'Immediate Life-Safety Medical Response'}
+                </h4>
+                <p className="text-xs text-gray-400">
+                  {isVi ? 'Sử dụng ngay nếu bản thân hoặc người thân có nguy cơ mất an toàn tức thời.' : 'Call immediately if you or someone else is in acute physical danger.'}
+                </p>
+              </div>
+              <div className="pt-2 flex items-center justify-between border-t border-white/10">
+                <span className="text-sm font-extrabold text-rose-300 font-mono tracking-wide">115</span>
+                <a
+                  href="tel:115"
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  <span>{isVi ? 'Gọi 115' : 'Call 115'}</span>
                 </a>
               </div>
             </div>
@@ -1110,6 +1176,117 @@ export default function SafeNextStepRouting({
             >
               <span>{isVi ? 'Đặt lịch với MindCare' : 'Visit MindCare Clinic'}</span>
               <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 1.5. TẦNG CAM (ORANGE TIER): NGUY CƠ TĂNG CAO — THAM VẤN CHUYÊN MÔN */}
+      {/* ============================================================== */}
+      {riskTier === 'orange' && (
+        <div className="rounded-3xl bg-gradient-to-br from-[#26160a] via-[#1c1008] to-[#0f0815] border border-amber-500/40 p-6 sm:p-8 text-white shadow-2xl space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold">
+                <Shield className="w-3.5 h-3.5" />
+                {isVi ? 'Tầng Cam — Nguy cơ Tăng cao (Khuyến nghị Tham vấn)' : 'Orange Tier — Elevated Load (Consultation Recommended)'}
+              </span>
+              <h3 className="text-lg sm:text-xl font-extrabold text-white">
+                {isVi
+                  ? 'Cân nhắc Trao đổi Có Cấu trúc Cùng Chuyên Gia Tâm Lý'
+                  : 'Consider a Structured Consultation with a Licensed Specialist'}
+              </h3>
+            </div>
+          </div>
+
+          <p className="text-xs sm:text-sm text-gray-300 leading-relaxed bg-black/30 p-4 rounded-2xl border border-white/10">
+            {isVi
+              ? 'Kết quả sàng lọc cho thấy dấu hiệu quá tải cảm xúc hoặc suy giảm tập trung ở mức cao. Lưu ý: đây KHÔNG phải chẩn đoán bệnh lý — bạn không nên tự gán nhãn cho bản thân mà hãy dùng báo cáo này làm cơ sở trao đổi với chuyên gia có chứng chỉ hành nghề.'
+              : 'Your screening reflects elevated emotional strain or executive attention challenges. Note: this is NOT a clinical diagnosis—avoid self-labeling and use this report as structured context with a licensed specialist.'}
+          </p>
+
+          {/* 3-4 Suggested Preparation Questions */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-2.5">
+            <h4 className="text-xs sm:text-sm font-bold text-amber-300 uppercase tracking-wider">
+              {isVi ? '4 Câu hỏi Gợi ý Chuẩn bị Trước khi Gặp Chuyên gia:' : '4 Questions to Prepare Before Your Consultation:'}
+            </h4>
+            <ul className="space-y-1.5 text-xs sm:text-sm text-gray-200 list-disc pl-5">
+              {(isVi
+                ? [
+                    'Những biểu hiện căng thẳng hoặc khó tập trung này đã kéo dài bao lâu và thường nặng hơn vào thời điểm nào trong ngày?',
+                    'Có yếu tố gây nhiễu nào gần đây như thiếu ngủ, thay đổi môi trường học/làm việc hoặc áp lực gia đình không?',
+                    'Các biểu hiện này đang ảnh hưởng cụ thể đến công việc, học tập hay các mối quan hệ của tôi ở mức nào?',
+                    'Tôi có thể bắt đầu bằng các bước điều chỉnh lối sống hoặc liệu pháp tâm lý nào trước khi cân nhắc các đánh giá chuyên sâu hơn?'
+                  ]
+                : [
+                    'How long have these stress or attention patterns persisted, and when do they feel most intense?',
+                    'Could recent sleep deprivation, workload shifts, or caffeine intake be amplifying these symptoms?',
+                    'How specifically are these patterns affecting my daily work, studies, or relationships?',
+                    'Which behavioral or therapeutic first steps are most appropriate before considering deeper clinical evaluation?'
+                  ]
+              ).map((q, idx) => (
+                <li key={idx} className="leading-relaxed">{q}</li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Neutral Specialist Directory */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <a
+              href="https://mindcare.vn"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-4 rounded-2xl bg-black/40 border border-white/10 hover:border-amber-400/50 transition-all flex flex-col justify-between space-y-2"
+            >
+              <div>
+                <span className="text-[10px] font-bold text-teal-300 uppercase">MindCare</span>
+                <h5 className="text-sm font-bold text-white mt-0.5">
+                  {isVi ? 'Trung tâm Tham vấn MindCare' : 'MindCare Counseling'}
+                </h5>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  {isVi ? 'Tham vấn tâm lý trực tiếp & online (HN / TP.HCM)' : 'In-person & online counseling'}
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-amber-300 flex items-center gap-1">
+                mindcare.vn <ExternalLink className="w-3 h-3" />
+              </span>
+            </a>
+
+            <a
+              href="tel:02438693731"
+              className="p-4 rounded-2xl bg-black/40 border border-white/10 hover:border-amber-400/50 transition-all flex flex-col justify-between space-y-2"
+            >
+              <div>
+                <span className="text-[10px] font-bold text-purple-300 uppercase">Bệnh viện Bạch Mai</span>
+                <h5 className="text-sm font-bold text-white mt-0.5">
+                  {isVi ? 'Viện Sức khỏe Tâm thần' : 'Institute of Mental Health'}
+                </h5>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  {isVi ? 'Thăm khám chuyên khoa & đánh giá lâm sàng' : 'Specialized clinical psychiatry'}
+                </p>
+              </div>
+              <span className="text-xs font-mono font-bold text-purple-300 flex items-center gap-1">
+                <PhoneCall className="w-3 h-3" /> 024 3869 3731
+              </span>
+            </a>
+
+            <a
+              href="tel:0963061414"
+              className="p-4 rounded-2xl bg-black/40 border border-white/10 hover:border-amber-400/50 transition-all flex flex-col justify-between space-y-2"
+            >
+              <div>
+                <span className="text-[10px] font-bold text-pink-300 uppercase">Ngày Mai Hotline</span>
+                <h5 className="text-sm font-bold text-white mt-0.5">
+                  {isVi ? 'Đường dây nóng Ngày Mai' : 'Ngay Mai Support Line'}
+                </h5>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  {isVi ? 'Lắng nghe miễn phí (13h00 – 20h30)' : 'Free listening support (13:00 – 20:30)'}
+                </p>
+              </div>
+              <span className="text-xs font-mono font-bold text-pink-300 flex items-center gap-1">
+                <PhoneCall className="w-3 h-3" /> 096 306 1414
+              </span>
             </a>
           </div>
         </div>
@@ -1495,6 +1672,22 @@ export default function SafeNextStepRouting({
                 >
                   <span>Đặt lịch</span>
                   <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+
+              {/* 5. Cấp cứu 115 */}
+              <div className="p-4 rounded-2xl bg-black/40 border border-rose-500/30 flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h4 className="text-sm font-bold text-white">Cấp cứu Y tế Khẩn cấp 115</h4>
+                  <p className="text-xs text-gray-400">Hỗ trợ y tế khẩn cấp 24/7 khi có nguy cơ mất an toàn tức thời</p>
+                  <span className="text-xs font-mono text-rose-300 font-bold block pt-0.5">Phím 115 (Toàn quốc)</span>
+                </div>
+                <a
+                  href="tel:115"
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 flex items-center gap-1.5"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  <span>Gọi</span>
                 </a>
               </div>
             </div>

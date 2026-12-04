@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSystemReadiness } from '@/lib/cloudStore';
 import {
   extractBearerToken,
+  isAdminPinConfigured,
   signAdminToken,
   verifyAdminPinServer,
   verifyAdminToken
@@ -22,6 +23,16 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isAdminPinConfigured()) {
+      return NextResponse.json(
+        {
+          authenticated: false,
+          error: 'ADMIN_PIN chưa được cấu hình trên máy chủ.'
+        },
+        { status: 503 }
+      );
+    }
+
     const body = await req.json();
     const pin = String(body?.pin || '');
 

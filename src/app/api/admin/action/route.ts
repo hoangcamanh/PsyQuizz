@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
 
       case 'simulate_payment': {
         const key = normalizeAnonymousKey(String(body.anonymousKey || ''));
-        const amount = Number(body.amount || 99000);
+        const amount = Number(body.amount || 49000);
         const gateway = String(body.gateway || 'VPBank');
         if (!key || !Number.isFinite(amount) || amount <= 0) {
           return NextResponse.json({ error: 'Invalid simulation parameters' }, { status: 400 });

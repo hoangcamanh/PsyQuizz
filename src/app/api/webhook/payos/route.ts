@@ -5,7 +5,8 @@ import {
   isDuplicateWebhook,
   markWebhookProcessed,
   recordBankTransaction,
-  activateKeySubscription
+  activateKeySubscription,
+  recordTelemetryEvent
 } from '@/lib/cloudStore';
 import { BankTransaction } from '@/lib/adminData';
 
@@ -100,6 +101,7 @@ export async function POST(req: NextRequest) {
       paymentMethod: 'payos',
       transactionRef: reference
     });
+    await recordTelemetryEvent('payment_success');
     await markWebhookProcessed(dedupKey);
 
     return NextResponse.json({ error: 0, message: 'ok' });

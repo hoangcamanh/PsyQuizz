@@ -1,27 +1,28 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import PurposeSection from '@/components/PurposeSection';
 import ExploreSection from '@/components/ExploreSection';
 import TechnologySection from '@/components/TechnologySection';
 import AssessmentModal from '@/components/AssessmentModal';
-import AuthModal from '@/components/AuthModal';
 import FloatingWidgets from '@/components/FloatingWidgets';
 import Footer from '@/components/Footer';
 import { getLocalizedAssessments, AssessmentData } from '@/config/assessments';
 import { useTranslation } from '@/i18n/I18nContext';
 import { trackLiveEvent } from '@/lib/realtimeAnalytics';
+import { getDaysSinceLastDass21 } from '@/lib/assessmentHistory';
 
 export default function HomePage() {
   const { locale } = useTranslation();
+  const [dassReminderDays, setDassReminderDays] = useState<number | null>(null);
 
   useEffect(() => {
     trackLiveEvent('pageview');
+    setDassReminderDays(getDaysSinceLastDass21());
   }, []);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
   const [selectedAssessmentId, setSelectedAssessmentId] = useState<string | null>(null);
   const [assessmentModalOpen, setAssessmentModalOpen] = useState(false);
 
@@ -29,11 +30,6 @@ export default function HomePage() {
   const selectedAssessment = selectedAssessmentId
     ? localizedAssessments.find(a => a.id === selectedAssessmentId) || null
     : null;
-
-  const handleOpenAuth = (mode: 'login' | 'signup') => {
-    setAuthMode(mode);
-    setAuthModalOpen(true);
-  };
 
   const handleSelectAssessment = (assessment: AssessmentData) => {
     setSelectedAssessmentId(assessment.id);
@@ -56,7 +52,6 @@ export default function HomePage() {
       
       {/* Top Header */}
       <Header
-        onOpenAuth={handleOpenAuth}
         onOpenTest={handleOpenTest}
       />
 
@@ -85,6 +80,31 @@ export default function HomePage() {
           <div className="absolute top-1/2 right-0 w-96 h-96 bg-pink-300/35 rounded-full blur-3xl pointer-events-none" />
 
           {/* Section (1): Core Psychological Assessments */}
+          {dassReminderDays !== null && (
+            <div className="max-w-5xl mx-auto px-4 pt-8 -mb-16 relative z-30">
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#110726]/95 border border-teal-400/50 text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <span className="text-xs font-bold text-teal-300 uppercase tracking-wider block">
+                    {locale === 'vi'
+                      ? `Nhắc nhở định kỳ 14 ngày (${dassReminderDays} ngày đã qua)`
+                      : `14-Day Check-In Reminder (${dassReminderDays} days elapsed)`}
+                  </span>
+                  <p className="text-xs sm:text-sm text-gray-200">
+                    {locale === 'vi'
+                      ? 'Đã hơn 2 tuần kể từ lần đo DASS-21 gần nhất. Hãy dành 3 phút cập nhật biểu đồ cảm xúc của bạn.'
+                      : 'It has been over 2 weeks since your last DASS-21. Take 3 minutes to update your well-being trend.'}
+                  </p>
+                </div>
+                <Link
+                  href="/assessment/dass-21"
+                  className="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs shrink-0 text-center"
+                >
+                  {locale === 'vi' ? 'Làm lại DASS-21' : 'Retake DASS-21'}
+                </Link>
+              </div>
+            </div>
+          )}
+
           <PurposeSection
             onSelectAssessment={handleSelectAssessment}
           />
@@ -109,16 +129,6 @@ export default function HomePage() {
         isOpen={assessmentModalOpen}
         assessment={selectedAssessment}
         onClose={() => setAssessmentModalOpen(false)}
-      />
-
-      {/* Auth Modal (preserved for authentication workflows) */}
-      <AuthModal
-        isOpen={authModalOpen}
-        initialMode={authMode}
-        onClose={() => setAuthModalOpen(false)}
-        onSuccess={() => {
-          // Success callback
-        }}
       />
 
       {/* Floating Bottom Widgets */}

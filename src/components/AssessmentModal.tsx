@@ -34,6 +34,7 @@ export default function AssessmentModal({
   const { locale, t } = useTranslation();
   const [viewMode, setViewMode] = useState<'notice' | 'quiz' | 'result'>('notice');
   const [isAcknowledged, setIsAcknowledged] = useState(false);
+  const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
   const [copiedPrompt, setCopiedPrompt] = useState<string | null>(null);
@@ -62,6 +63,7 @@ export default function AssessmentModal({
     if (!isOpen) {
       setViewMode('notice');
       setIsAcknowledged(false);
+      setIsAdultConfirmed(false);
       setAnswers({});
       setCurrentIndex(0);
       setCopiedPrompt(null);
@@ -91,14 +93,20 @@ export default function AssessmentModal({
   if (!isOpen || !assessment || !localizedContent) return null;
 
   const content = localizedContent;
+  const isAdhd = assessment.id === 'adhd';
+  const canContinue = isAcknowledged && (!isAdhd || isAdultConfirmed);
 
   const handleContinue = () => {
-    if (!isAcknowledged) return;
+    if (!canContinue) return;
 
     // Dedicated full-page route for assessments
     if (definition) {
       onClose();
-      router.push(`/assessment/${assessment.id}`);
+      router.push(
+        isAdhd
+          ? `/assessment/${assessment.id}?consented=1&adult=1`
+          : `/assessment/${assessment.id}?consented=1`
+      );
       return;
     }
 
@@ -229,10 +237,21 @@ export default function AssessmentModal({
                 </p>
               </div>
 
+              {isAdhd && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                  <h4 className="font-semibold text-amber-300 text-sm">
+                    {t('common.modal.adhdConfoundTitle')}
+                  </h4>
+                  <p className="text-xs text-amber-100/90 leading-relaxed">
+                    {t('common.modal.adhdConfoundDesc')}
+                  </p>
+                </div>
+              )}
+
             </div>
 
             {/* Mandatory Acknowledgment Checkbox */}
-            <div className="px-6 sm:px-8 py-3.5 bg-[#090512] border-t border-white/10 shrink-0">
+            <div className="px-6 sm:px-8 py-3.5 bg-[#090512] border-t border-white/10 shrink-0 space-y-3">
               <label className="flex items-start gap-3 cursor-pointer group select-none">
                 <input
                   type="checkbox"
@@ -245,6 +264,21 @@ export default function AssessmentModal({
                   {t('common.modal.acknowledge')}
                 </span>
               </label>
+
+              {isAdhd && (
+                <label className="flex items-start gap-3 cursor-pointer group select-none pt-2 border-t border-white/10">
+                  <input
+                    type="checkbox"
+                    id="adhd-age-checkbox"
+                    checked={isAdultConfirmed}
+                    onChange={(e) => setIsAdultConfirmed(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-amber-400/50 bg-white/10 text-amber-500 focus:ring-amber-500 focus:ring-offset-0 cursor-pointer accent-amber-500"
+                  />
+                  <span className="text-xs sm:text-sm text-amber-200 group-hover:text-white transition-colors leading-relaxed">
+                    {t('common.modal.adhdAgeConfirm')}
+                  </span>
+                </label>
+              )}
             </div>
 
             {/* Action Buttons: Back | I Understand */}
@@ -259,9 +293,9 @@ export default function AssessmentModal({
               <button
                 type="button"
                 onClick={handleContinue}
-                disabled={!isAcknowledged}
+                disabled={!canContinue}
                 className={`px-6 py-2.5 rounded-xl text-sm font-semibold transition-all focus:outline-none ${
-                  isAcknowledged
+                  canContinue
                     ? 'bg-white text-black hover:bg-gray-200 cursor-pointer shadow-md active:scale-95'
                     : 'bg-white/15 text-gray-500 cursor-not-allowed pointer-events-none'
                 }`}

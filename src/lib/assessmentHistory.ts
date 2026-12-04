@@ -17,7 +17,7 @@ export interface AssessmentHistoryRecord {
   title: string;
   summary: string;
   timestamp: string;
-  riskTier?: 'green' | 'yellow' | 'red';
+  riskTier?: 'green' | 'yellow' | 'orange' | 'red';
   scores: Record<string, StoredDimensionScore>;
   dassMetrics?: {
     depression: number;
@@ -95,4 +95,18 @@ export function clearAllAssessmentHistory(): void {
   } catch (err) {
     console.error('Failed to clear history:', err);
   }
+}
+
+/**
+ * Returns elapsed days since the latest DASS-21 record if >= 14 days, else null.
+ */
+export function getDaysSinceLastDass21(): number | null {
+  if (typeof window === 'undefined') return null;
+  const history = getAssessmentHistory();
+  const latestDass = history.find((item) => item.assessmentId === 'dass-21');
+  if (!latestDass) return null;
+  const ts = new Date(latestDass.timestamp).getTime();
+  if (Number.isNaN(ts)) return null;
+  const diffDays = Math.floor((Date.now() - ts) / (1000 * 60 * 60 * 24));
+  return diffDays >= 14 ? diffDays : null;
 }

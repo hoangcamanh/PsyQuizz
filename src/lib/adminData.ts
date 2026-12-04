@@ -67,7 +67,7 @@ export const INITIAL_BANK_CONFIG: BankingGatewayConfig = {
   accountNumber: '8980433702',
   accountHolder: 'LE HOANG ANH',
   qrImageUrl: '/qr-vpbank.jpg',
-  monthlyPrice: 99000,
+  monthlyPrice: 49000,
   yearlyPrice: 299000,
   webhookSecret: 'sepay_sec_99a8b7c6d5e4f3a2',
   autoActivationEnabled: true,

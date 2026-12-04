@@ -14,7 +14,9 @@ import {
   ChevronUp,
   Lock,
   Printer,
-  Crown
+  Crown,
+  PhoneCall,
+  ShieldAlert
 } from 'lucide-react';
 import { AssessmentHistoryRecord } from '@/lib/assessmentHistory';
 import { useAnonymous } from '@/context/AnonymousContext';
@@ -83,6 +85,8 @@ export default function CrossScaleReportModal({
   const [input, setInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [crisisTriggered, setCrisisTriggered] = useState(false);
+  const [crisisHotlines, setCrisisHotlines] = useState<Array<{ name: string; number: string; href: string; desc: string }>>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -192,7 +196,7 @@ export default function CrossScaleReportModal({
   const handleAskNotebook = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = input.trim();
-    if (!q || chatLoading || !isPlus) return;
+    if (!q || chatLoading || !isPlus || crisisTriggered) return;
 
     const nextMsgs: ChatMsg[] = [...messages, { role: 'user', content: q }];
     setMessages(nextMsgs);
@@ -218,6 +222,11 @@ export default function CrossScaleReportModal({
         syncUsageFromServer(0, false);
         setShowUpgradeModal(true);
         return;
+      }
+
+      if (data?.crisis) {
+        setCrisisTriggered(true);
+        if (Array.isArray(data.hotlines)) setCrisisHotlines(data.hotlines);
       }
 
       if (typeof data?.remaining === 'number' || typeof data?.isPlus === 'boolean') {
@@ -313,29 +322,85 @@ export default function CrossScaleReportModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto lg:overflow-hidden p-5 sm:p-6 [scrollbar-width:thin]">
           {!isPlus ? (
-            <div className="h-full flex items-center justify-center">
-              <div className="py-12 px-6 flex flex-col items-center justify-center text-center space-y-4 rounded-2xl bg-black/40 border border-amber-500/30 max-w-lg">
-                <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300">
-                  <Lock className="w-8 h-8" />
+            <div className="relative h-full overflow-y-auto [scrollbar-width:thin] space-y-5">
+              {/* Clear Summary Teaser */}
+              <div className="p-5 rounded-2xl bg-[#120829] border border-purple-500/30 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
+                    <Network className="w-4 h-4" />
+                    {isVi ? 'Bản xem trước Phân tích Chéo' : 'Cross-Scale Synthesis Preview'}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold">
+                    {records.map((r) => r.code).join(' × ')}
+                  </span>
                 </div>
-                <div className="space-y-1.5 max-w-md">
-                  <h3 className="text-lg font-extrabold text-white">
-                    {isVi ? 'Tính năng dành riêng cho PsyQuizz Plus' : 'Exclusive to PsyQuizz Plus'}
-                  </h3>
-                  <p className="text-xs text-gray-300 leading-relaxed">
-                    {isVi
-                      ? 'Chỉ tài khoản đã nâng cấp PsyQuizz Plus mới có thể tạo Báo cáo Phân tích Chéo đa thang đo, xem Ma trận Tương quan Tâm lý học và hỏi đáp trực tiếp với NotebookLM.'
-                      : 'Upgrade to PsyQuizz Plus to unlock Cross-Scale Psychological Synthesis, the Correlation Matrix, and interactive NotebookLM Q&A.'}
-                  </p>
+                <p className="text-xs sm:text-sm text-gray-200 leading-relaxed">
+                  {isVi
+                    ? `Hệ thống đã sẵn sàng đối chiếu ${records.length} bài đánh giá của bạn (${records.map((r) => r.code).join(', ')}) để giải mã mối liên hệ giữa Trạng thái cảm xúc × Nét tính cách × Khả năng chú ý.`
+                    : `Ready to synthesize your ${records.length} assessments (${records.map((r) => r.code).join(', ')}) across Emotional State × Personality Traits × Attention.`}
+                </p>
+              </div>
+
+              {/* Blurred Teaser Content + Floating Upgrade CTA */}
+              <div className="relative rounded-3xl border border-amber-500/30 bg-black/40 overflow-hidden p-6">
+                <div className="blur-sm select-none pointer-events-none opacity-65 space-y-5">
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-bold text-purple-300">
+                      {isVi ? '2. Giải mã 3 Lĩnh vực Đời sống' : '2. 3 Life Domains Decoded'}
+                    </h4>
+                    <p className="text-xs text-gray-300">
+                      {isVi
+                        ? '• (a) Học tập & Sự nghiệp: Phân tích nhịp làm việc sâu phù hợp với chỉ số Tận tâm và mức độ nhạy cảm áp lực của bạn...'
+                        : '• (a) Study & Career: Deep-work rhythm aligned with your Conscientiousness and stress sensitivity...'}
+                    </p>
+                    <p className="text-xs text-gray-300">
+                      {isVi
+                        ? '• (b) Giao tiếp & Ranh giới cảm xúc: Cách cân bằng năng lượng xã hội và bảo vệ ranh giới cá nhân...'
+                        : '• (b) Relationships & Boundaries: Balancing social energy and protecting personal boundaries...'}
+                    </p>
+                    <p className="text-xs text-gray-300">
+                      {isVi
+                        ? '• (c) Cơ chế ứng phó Stress: Nhận diện tác nhân kích hoạt và bài tập hạ tải hệ thần kinh...'
+                        : '• (c) Stress Triggers & Coping: Identifying key triggers and nervous system regulation...'}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-white/10">
+                    <h4 className="text-sm font-bold text-teal-300">
+                      {isVi ? '3. Kế hoạch Hành động 14 Ngày (14-Day Blueprint)' : '3. 14-Day Actionable Blueprint'}
+                    </h4>
+                    <p className="text-xs text-gray-300">
+                      {isVi
+                        ? '• Ngày 1–3: Nhật ký nhận diện tác nhân & thở cơ hoành 4-7-8 • Ngày 4–7: Chia khối 15–20 phút • Ngày 8–10: Thiết lập ranh giới • Ngày 11–14: Đánh giá phục hồi...'
+                        : '• Days 1–3: Trigger log & 4-7-8 breathing • Days 4–7: 15-min focus sprints • Days 8–10: Boundaries • Days 11–14: Re-test check-in...'}
+                    </p>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowUpgradeModal(true)}
-                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-purple-600 to-teal-500 hover:opacity-95 text-white font-bold text-xs shadow-lg flex items-center gap-2 cursor-pointer"
-                >
-                  <Crown className="w-4 h-4" />
-                  <span>{isVi ? 'Nâng cấp PsyQuizz Plus ngay' : 'Upgrade to PsyQuizz Plus'}</span>
-                </button>
+
+                {/* Floating CTA Card */}
+                <div className="absolute inset-0 flex items-center justify-center p-4 bg-gradient-to-t from-[#0b0618]/90 via-[#0b0618]/55 to-transparent">
+                  <div className="p-6 rounded-2xl bg-[#140b2b]/95 border border-amber-500/40 text-center space-y-3.5 max-w-md shadow-2xl">
+                    <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center mx-auto">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <h3 className="text-base sm:text-lg font-extrabold text-white">
+                      {isVi ? 'Mở khóa Báo cáo Phân tích Chéo & Lộ trình 14 Ngày' : 'Unlock Cross-Scale Report & 14-Day Blueprint'}
+                    </h3>
+                    <p className="text-xs text-gray-300 leading-relaxed">
+                      {isVi
+                        ? 'Nâng cấp PsyQuizz Plus chỉ 49.000đ/tháng để xem trọn vẹn 3 lĩnh vực đời sống, lộ trình 14 ngày và hỏi đáp NotebookLM không giới hạn.'
+                        : 'Upgrade to PsyQuizz Plus for just 49,000đ/month to unlock all 3 life domains, the 14-day blueprint, and unlimited NotebookLM Q&A.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowUpgradeModal(true)}
+                      className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 via-purple-600 to-teal-500 hover:opacity-95 text-white font-bold text-xs shadow-lg inline-flex items-center gap-2 cursor-pointer transition-all active:scale-95"
+                    >
+                      <Crown className="w-4 h-4" />
+                      <span>{isVi ? 'Nâng cấp Plus — 49.000đ/tháng' : 'Upgrade Plus — 49,000đ/mo'}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           ) : loadingReport ? (
@@ -484,21 +549,56 @@ export default function CrossScaleReportModal({
                   <div ref={chatEndRef} />
                 </div>
 
+                {crisisTriggered && (
+                  <div className="mx-3 mb-2 p-3 rounded-xl bg-rose-950/85 border border-rose-500/60 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-rose-200">
+                      <span className="flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+                        {isVi ? 'Ưu tiên an toàn — Kết nối hỗ trợ ngay' : 'Safety Priority — Connect Now'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCrisisTriggered(false)}
+                        className="text-[10px] underline text-rose-200/80 hover:text-white cursor-pointer"
+                      >
+                        {isVi ? 'Tôi đã an toàn' : 'I am safe'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {crisisHotlines.map((h, i) => (
+                        <a
+                          key={i}
+                          href={h.href}
+                          className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-black/40 border border-rose-400/30 text-[11px]"
+                        >
+                          <span className="font-semibold text-white truncate pr-2">{h.name}</span>
+                          <span className="font-mono font-bold text-rose-300 flex items-center gap-1 shrink-0">
+                            <PhoneCall className="w-3 h-3" /> {h.number}
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <form onSubmit={handleAskNotebook} className="p-3.5 border-t border-white/10 flex items-center gap-2 shrink-0 bg-black/40">
                   <input
                     type="text"
                     value={input}
+                    disabled={crisisTriggered}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder={
-                      isVi
+                      crisisTriggered
+                        ? (isVi ? 'Chat AI tạm ngưng để ưu tiên an toàn...' : 'AI chat paused for safety...')
+                        : isVi
                         ? 'Hỏi về mối liên hệ giữa các bài test của bạn...'
                         : 'Ask how your test scores connect...'
                     }
-                    className="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-400"
+                    className="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal-400 disabled:opacity-50"
                   />
                   <button
                     type="submit"
-                    disabled={chatLoading || !input.trim()}
+                    disabled={chatLoading || !input.trim() || crisisTriggered}
                     className="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-black font-bold text-xs flex items-center gap-1.5 disabled:opacity-40 cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />

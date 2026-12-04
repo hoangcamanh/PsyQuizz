@@ -15,7 +15,9 @@ import {
   Heart,
   Download,
   History,
-  FileText
+  FileText,
+  Sparkles,
+  Trash2
 } from 'lucide-react';
 import { getAssessmentById } from '@/data/assessments';
 import { PsyQuizzNotebook } from '@/components/PsyQuizzNotebook';
@@ -26,22 +28,30 @@ import { useAnonymous } from '@/context/AnonymousContext';
 import AssessmentVisualizer from '@/components/visualizations/AssessmentVisualizer';
 import ExportReportModal from '@/components/ExportReportModal';
 import AssessmentHistoryModal from '@/components/AssessmentHistoryModal';
+import PersonalMindCardModal from '@/components/PersonalMindCardModal';
 import { saveAssessmentToHistory } from '@/lib/assessmentHistory';
 
 export default function AssessmentRunnerPage() {
   const params = useParams();
   const router = useRouter();
   const { locale, t } = useTranslation();
-  const { anonymousKey } = useAnonymous();
+  const { anonymousKey, purgeAllSessionData } = useAnonymous();
   const assessmentId = params?.id as string;
   const assessment = useMemo(() => getAssessmentById(assessmentId, locale), [assessmentId, locale]);
 
+  const draftStorageKey = `psyquizz_draft_${assessmentId}`;
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isCompleted, setIsCompleted] = useState(false);
+  const [isConsentChecked, setIsConsentChecked] = useState(false);
+  const [isAdultConfirmed, setIsAdultConfirmed] = useState(false);
+  const [gatePassed, setGatePassed] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [startTracked, setStartTracked] = useState(false);
   const [showExitModal, setShowExitModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showMindCardModal, setShowMindCardModal] = useState(false);
 
   // Warn before browser unload/refresh if test is in progress
   React.useEffect(() => {
@@ -58,13 +68,68 @@ export default function AssessmentRunnerPage() {
 
   useEffect(() => {
     trackLiveEvent('pageview');
-  }, []);
+    if (typeof window === 'undefined') return;
+
+    const sp = new URLSearchParams(window.location.search);
+    const hasConsentParam = sp.get('consented') === '1';
+    const hasAdultParam = sp.get('adult') === '1';
+
+    if (hasConsentParam && (assessmentId !== 'adhd' || hasAdultParam)) {
+      setIsConsentChecked(true);
+      if (hasAdultParam) setIsAdultConfirmed(true);
+      setGatePassed(true);
+    }
+
+    // Restore autosaved draft if available
+    try {
+      const rawDraft = localStorage.getItem(draftStorageKey);
+      if (rawDraft) {
+        const parsed = JSON.parse(rawDraft);
+        if (parsed && typeof parsed.answers === 'object' && Object.keys(parsed.answers).length > 0) {
+          setAnswers(parsed.answers);
+          if (typeof parsed.currentIndex === 'number') {
+            setCurrentIndex(parsed.currentIndex);
+          }
+          setDraftRestored(true);
+          setGatePassed(true);
+          setIsConsentChecked(true);
+          if (assessmentId === 'adhd') setIsAdultConfirmed(true);
+        }
+      }
+    } catch {
+      // Ignore corrupt draft
+    }
+  }, [assessmentId, draftStorageKey]);
+
+  // Track start_test once when user enters the quiz
+  useEffect(() => {
+    if (gatePassed && !startTracked && assessment?.id) {
+      setStartTracked(true);
+      trackLiveEvent('start_test', { testId: assessment.id });
+    }
+  }, [gatePassed, startTracked, assessment?.id]);
+
+  // Autosave draft on answer/step change
+  useEffect(() => {
+    if (typeof window === 'undefined' || isCompleted || Object.keys(answers).length === 0) return;
+    try {
+      localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ answers, currentIndex, updatedAt: Date.now() })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [answers, currentIndex, isCompleted, draftStorageKey]);
 
   useEffect(() => {
     if (isCompleted && assessment?.id) {
       trackLiveEvent('test_complete', { testId: assessment.id });
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(draftStorageKey);
+      }
     }
-  }, [isCompleted, assessment?.id]);
+  }, [isCompleted, assessment?.id, draftStorageKey]);
 
   const handleAttemptExit = () => {
     if (!isCompleted && Object.keys(answers).length > 0) {
@@ -174,6 +239,10 @@ export default function AssessmentRunnerPage() {
     setAnswers({});
     setCurrentIndex(0);
     setIsCompleted(false);
+    setDraftRestored(false);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(draftStorageKey);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -245,7 +314,87 @@ export default function AssessmentRunnerPage() {
       <main className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10 flex flex-col justify-center transition-all duration-300 ${
         isCompleted ? 'max-w-[95vw] min-w-[320px]' : 'max-w-4xl'
       }`}>
-        {!isCompleted ? (
+        {!gatePassed && !isCompleted ? (
+          /* ================= UNIVERSAL CONSENT, DISCLAIMER & ADHD 18+ GATE ================= */
+          <div className="w-full rounded-3xl bg-[#0d0818]/90 backdrop-blur-xl border border-purple-500/30 text-white shadow-2xl p-6 sm:p-10 space-y-6">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 shrink-0">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-purple-300 block">
+                  {assessment.code} • {t('common.modal.notice')}
+                </span>
+                <h1 className="text-xl sm:text-2xl font-bold text-white">
+                  {assessment.name}
+                </h1>
+                <p className="text-xs sm:text-sm text-gray-300 leading-relaxed">
+                  {assessment.disclaimer}
+                </p>
+              </div>
+            </div>
+
+            {assessment.id === 'adhd' && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+                <h2 className="text-sm font-bold text-amber-300">
+                  {t('common.modal.adhdConfoundTitle')}
+                </h2>
+                <p className="text-xs sm:text-sm text-amber-100/90 leading-relaxed">
+                  {t('common.modal.adhdConfoundDesc')}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <label className="flex items-start gap-3 p-4 rounded-2xl bg-white/5 border border-white/10 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isConsentChecked}
+                  onChange={(e) => setIsConsentChecked(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-purple-400/50 bg-white/10 accent-purple-500 cursor-pointer"
+                />
+                <span className="text-xs sm:text-sm text-gray-200 leading-relaxed">
+                  {t('common.modal.acknowledge')}
+                </span>
+              </label>
+
+              {assessment.id === 'adhd' && (
+                <label className="flex items-start gap-3 p-4 rounded-2xl bg-white/5 border border-amber-500/20 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isAdultConfirmed}
+                    onChange={(e) => setIsAdultConfirmed(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-amber-400/50 bg-white/10 accent-amber-500 cursor-pointer"
+                  />
+                  <span className="text-xs sm:text-sm text-amber-200 leading-relaxed">
+                    {t('common.modal.adhdAgeConfirm')}
+                  </span>
+                </label>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <Link
+                href="/"
+                className="px-5 py-2.5 rounded-xl border border-white/20 text-gray-300 hover:text-white hover:bg-white/5 text-xs sm:text-sm font-medium transition-colors"
+              >
+                {t('common.modal.back')}
+              </Link>
+              <button
+                type="button"
+                disabled={!isConsentChecked || (assessment.id === 'adhd' && !isAdultConfirmed)}
+                onClick={() => setGatePassed(true)}
+                className={`px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                  isConsentChecked && (assessment.id !== 'adhd' || isAdultConfirmed)
+                    ? 'bg-white hover:bg-gray-200 text-black shadow-lg cursor-pointer'
+                    : 'bg-white/15 text-gray-500 cursor-not-allowed'
+                }`}
+              >
+                {t('common.modal.understand')}
+              </button>
+            </div>
+          </div>
+        ) : !isCompleted ? (
           /* ================= QUESTIONNAIRE CARD ================= */
           <div className="w-full rounded-3xl bg-[#0d0818]/90 backdrop-blur-xl border border-white/15 text-white shadow-2xl shadow-black overflow-hidden flex flex-col">
             
@@ -291,6 +440,23 @@ export default function AssessmentRunnerPage() {
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
+
+            {draftRestored && (
+              <div className="px-6 sm:px-10 py-2.5 bg-teal-500/10 border-b border-teal-500/25 flex items-center justify-between gap-2 text-xs text-teal-200">
+                <span>
+                  {locale === 'vi'
+                    ? `Đã tự động khôi phục tiến độ làm bài (${answeredCount}/${totalQuestions} câu).`
+                    : `Restored your saved progress (${answeredCount}/${totalQuestions} items).`}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="font-bold underline hover:text-white cursor-pointer shrink-0"
+                >
+                  {locale === 'vi' ? 'Làm lại từ đầu' : 'Start over'}
+                </button>
+              </div>
+            )}
 
             {/* Body */}
             <div className="p-6 sm:p-10 space-y-8">
@@ -414,8 +580,17 @@ export default function AssessmentRunnerPage() {
                     {t('common.runner.reportTitle', { code: assessment.code })}
                   </span>
 
-                  {/* Top Action Buttons: Download PDF Report & View History */}
-                  <div className="flex items-center gap-2.5">
+                  {/* Top Action Buttons: Mind Card, PDF Report & History */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowMindCardModal(true)}
+                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-500/25 to-pink-500/25 hover:from-purple-500/35 hover:to-pink-500/35 border border-purple-400/50 text-purple-200 text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-pink-300" />
+                      <span>{locale === 'vi' ? 'Tạo Mind Card chia sẻ' : 'Create Mind Card'}</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setShowExportModal(true)}
@@ -536,6 +711,21 @@ export default function AssessmentRunnerPage() {
                 );
               })()}
 
+              {/* ADHD Confounding Factors Notice on Results Page */}
+              {assessment.id === 'adhd' && (
+                <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3">
+                  <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h4 className="text-sm font-bold text-amber-300">
+                      {t('common.modal.adhdConfoundTitle')}
+                    </h4>
+                    <p className="text-xs sm:text-sm text-amber-100/90 leading-relaxed">
+                      {t('common.modal.adhdConfoundDesc')}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Safe Next-Step Routing (Khối 6: Điều hướng an toàn theo tầng rủi ro) */}
               <SafeNextStepRouting
                 scores={results.scores}
@@ -547,20 +737,50 @@ export default function AssessmentRunnerPage() {
               {/* PsyQuizz In-App Research Notebook & Academic Companion */}
               <PsyQuizzNotebook 
                 assessment={assessment} 
-                resultsSummary={`${results.title}: ${results.summary}`} 
+                resultsSummary={`${results.title}: ${results.summary}`}
+                scores={results.scores}
               />
 
               {/* Bottom Buttons */}
               <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-5 py-2.5 rounded-xl border border-white/20 text-gray-300 hover:text-white hover:bg-white/5 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> {t('common.runner.retake')}
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="px-5 py-2.5 rounded-xl border border-white/20 text-gray-300 hover:text-white hover:bg-white/5 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> {t('common.runner.retake')}
+                  </button>
 
-                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg =
+                        locale === 'vi'
+                          ? 'Xóa toàn bộ phiên, lịch sử bài test, bản nháp và ghi chú trên trình duyệt này?'
+                          : 'Purge entire session, test history, drafts, and notes on this browser?';
+                      if (window.confirm(msg)) {
+                        purgeAllSessionData();
+                        router.push('/');
+                      }
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{locale === 'vi' ? 'Xóa toàn bộ phiên' : 'Purge Session'}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowMindCardModal(true)}
+                    className="px-4 py-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-200 font-bold text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-pink-300" />
+                    <span>{locale === 'vi' ? 'Tạo Mind Card' : 'Mind Card'}</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setShowExportModal(true)}
@@ -612,6 +832,18 @@ export default function AssessmentRunnerPage() {
         isOpen={showHistoryModal}
         onClose={() => setShowHistoryModal(false)}
       />
+
+      {/* Personal Mind Card Story Modal */}
+      {results && (
+        <PersonalMindCardModal
+          isOpen={showMindCardModal}
+          onClose={() => setShowMindCardModal(false)}
+          assessmentId={assessment.id}
+          assessmentCode={assessment.code}
+          results={results}
+          locale={locale}
+        />
+      )}
 
       {/* Exit Confirmation Dialog */}
       {showExitModal && (

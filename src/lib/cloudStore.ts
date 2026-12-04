@@ -27,6 +27,7 @@ export interface CloudAccountRecord {
 export interface CloudTelemetryData {
   pageviews: number;
   uniqueVisitors: number;
+  testsStarted: number;
   testsCompleted: {
     'dass-21': number;
     adhd: number;
@@ -34,6 +35,9 @@ export interface CloudTelemetryData {
     'bfi-44': number;
   };
   totalAiQuestionsAsked: number;
+  upgradeClicks: number;
+  paymentsSuccess: number;
+  mindCardDownloads: number;
   affiliateClicks: Record<string, number>;
   affiliateMeta: Record<
     string,
@@ -54,6 +58,7 @@ export interface CloudConfigData {
 const DEFAULT_TELEMETRY: CloudTelemetryData = {
   pageviews: 0,
   uniqueVisitors: 0,
+  testsStarted: 0,
   testsCompleted: {
     'dass-21': 0,
     adhd: 0,
@@ -61,6 +66,9 @@ const DEFAULT_TELEMETRY: CloudTelemetryData = {
     'bfi-44': 0
   },
   totalAiQuestionsAsked: 0,
+  upgradeClicks: 0,
+  paymentsSuccess: 0,
+  mindCardDownloads: 0,
   affiliateClicks: {},
   affiliateMeta: {}
 };
@@ -570,6 +578,7 @@ export async function getTelemetry(): Promise<CloudTelemetryData> {
   return {
     pageviews: raw.pageviews ?? 0,
     uniqueVisitors: raw.uniqueVisitors ?? 0,
+    testsStarted: raw.testsStarted ?? 0,
     testsCompleted: {
       'dass-21': raw.testsCompleted?.['dass-21'] ?? 0,
       adhd: raw.testsCompleted?.adhd ?? 0,
@@ -577,13 +586,24 @@ export async function getTelemetry(): Promise<CloudTelemetryData> {
       'bfi-44': raw.testsCompleted?.['bfi-44'] ?? 0
     },
     totalAiQuestionsAsked: raw.totalAiQuestionsAsked ?? 0,
+    upgradeClicks: raw.upgradeClicks ?? 0,
+    paymentsSuccess: raw.paymentsSuccess ?? 0,
+    mindCardDownloads: raw.mindCardDownloads ?? 0,
     affiliateClicks: raw.affiliateClicks ?? {},
     affiliateMeta: raw.affiliateMeta ?? {}
   };
 }
 
 export async function recordTelemetryEvent(
-  eventType: 'pageview' | 'test_complete' | 'ai_question' | 'affiliate_click',
+  eventType:
+    | 'pageview'
+    | 'start_test'
+    | 'test_complete'
+    | 'ai_question'
+    | 'affiliate_click'
+    | 'click_upgrade'
+    | 'payment_success'
+    | 'mind_card_download',
   payload?: {
     testId?: string;
     productId?: string;
@@ -602,6 +622,9 @@ export async function recordTelemetryEvent(
         data.uniqueVisitors += 1;
       }
       break;
+    case 'start_test':
+      data.testsStarted += 1;
+      break;
     case 'test_complete': {
       const tid = payload?.testId as keyof CloudTelemetryData['testsCompleted'];
       if (tid && data.testsCompleted[tid] !== undefined) {
@@ -611,6 +634,15 @@ export async function recordTelemetryEvent(
     }
     case 'ai_question':
       data.totalAiQuestionsAsked += 1;
+      break;
+    case 'click_upgrade':
+      data.upgradeClicks += 1;
+      break;
+    case 'payment_success':
+      data.paymentsSuccess += 1;
+      break;
+    case 'mind_card_download':
+      data.mindCardDownloads += 1;
       break;
     case 'affiliate_click':
       if (payload?.productId) {
