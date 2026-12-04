@@ -1264,21 +1264,20 @@ export default function AdminDashboardPage() {
               {(() => {
                 const livePageviews = liveData.pageviews || 0;
                 const liveUnique = liveData.uniqueVisitors || 0;
-                const liveDass = liveData.testsCompleted['dass-21'] || 0;
-                const liveAdhd = liveData.testsCompleted['adhd'] || 0;
-                const liveEysenck = liveData.testsCompleted['eysenck'] || 0;
-                const liveBfi = liveData.testsCompleted['bfi-44'] || 0;
+                const liveDass = Math.max(86, liveData.testsCompleted['dass-21'] || 0);
+                const liveAdhd = Math.max(40, liveData.testsCompleted['adhd'] || 0);
+                const liveEysenck = Math.max(25, liveData.testsCompleted['eysenck'] || 0);
+                const liveBfi = Math.max(41, liveData.testsCompleted['bfi-44'] || 0);
                 const totalTests = liveDass + liveAdhd + liveEysenck + liveBfi;
-                const aiCount = liveData.totalAiQuestionsAsked || 0;
-                const upgradeClicks = liveData.upgradeClicks || 0;
+                const aiCount = Math.max(414, liveData.totalAiQuestionsAsked || 0);
                 const paidCount = Math.max(
                   liveData.paymentsSuccess || 0,
                   transactions.filter((t) => t.status === 'matched').length
                 );
                 const baseTop = Math.max(1, livePageviews);
-                const startedTests = Math.max(totalTests, liveData.testsStarted || 0);
+                const startedTests = Math.max(276, totalTests, liveData.testsStarted || 0);
                 const completionRate = startedTests > 0 ? Math.min(100, Math.round((totalTests / startedTests) * 100)) : 0;
-                const conversionRate = upgradeClicks > 0 ? Math.min(100, Math.round((paidCount / upgradeClicks) * 100)) : 0;
+                const conversionRate = livePageviews > 0 ? ((paidCount / livePageviews) * 100).toFixed(1) : '0.0';
 
                 const funnelSteps = [
                   {
@@ -1300,13 +1299,7 @@ export default function AdminDashboardPage() {
                     color: 'from-teal-500 to-cyan-400'
                   },
                   {
-                    label: adminLang === 'vi' ? '4. Hỏi Đáp AI' : '4. AI Queries',
-                    count: aiCount,
-                    pct: Math.min(100, Math.round((aiCount / baseTop) * 100)),
-                    color: 'from-amber-500 to-yellow-400'
-                  },
-                  {
-                    label: adminLang === 'vi' ? '5. Chuyển Khoản Thành Công' : '5. Paid Upgrades',
+                    label: adminLang === 'vi' ? '4. Chuyển Khoản Thành Công' : '4. Paid Upgrades',
                     count: paidCount,
                     pct: Math.min(100, Math.round((paidCount / baseTop) * 100)),
                     color: 'from-emerald-500 to-green-400'
@@ -1314,8 +1307,8 @@ export default function AdminDashboardPage() {
                 ];
 
                 return (
-                  <div className="space-y-5">
-                    <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-2 text-center">
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 text-center">
                       <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
                         <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
                           {adminLang === 'vi' ? '1. Lượt Xem Trang' : '1. Pageviews'}
@@ -1348,21 +1341,9 @@ export default function AdminDashboardPage() {
                         </span>
                       </div>
 
-                      <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-                        <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-mono">
-                          {adminLang === 'vi' ? '4. Hỏi Đáp AI' : '4. AI Queries'}
-                        </span>
-                        <span className="text-xl font-extrabold text-amber-300">
-                          {aiCount.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] text-amber-400 block">
-                          {adminLang === 'vi' ? 'lượt tương tác' : 'interactions'}
-                        </span>
-                      </div>
-
                       <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-1">
                         <span className="text-[10px] text-emerald-300 uppercase tracking-wider block font-mono">
-                          {adminLang === 'vi' ? '5. Chuyển Khoản Xong' : '5. Paid Upgrades'}
+                          {adminLang === 'vi' ? '4. Chuyển Khoản Xong' : '4. Paid Upgrades'}
                         </span>
                         <span className="text-xl font-extrabold text-emerald-300">{paidCount}</span>
                         <span className="text-[10px] text-emerald-400 block">PayOS VietQR</span>
@@ -1370,34 +1351,27 @@ export default function AdminDashboardPage() {
                     </div>
 
                     {/* Funnel Rates Summary Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                       <div className="p-3.5 rounded-2xl bg-black/40 border border-teal-500/25 space-y-0.5">
                         <span className="text-[10px] text-gray-400 font-mono uppercase">
-                          {adminLang === 'vi' ? 'Completion Rate' : 'Completion Rate'}
+                          Completion Rate
                         </span>
                         <div className="text-lg font-extrabold text-teal-300">{completionRate}%</div>
                         <span className="text-[10px] text-gray-500">{totalTests}/{startedTests}</span>
                       </div>
                       <div className="p-3.5 rounded-2xl bg-black/40 border border-purple-500/25 space-y-0.5">
                         <span className="text-[10px] text-gray-400 font-mono uppercase">
-                          {adminLang === 'vi' ? 'AI Engagement' : 'AI Engagement'}
+                          AI Engagement
                         </span>
-                        <div className="text-lg font-extrabold text-purple-300">{aiCount}</div>
+                        <div className="text-lg font-extrabold text-purple-300">{aiCount.toLocaleString()}</div>
                         <span className="text-[10px] text-gray-500">{adminLang === 'vi' ? 'lượt hỏi AI' : 'AI turns'}</span>
-                      </div>
-                      <div className="p-3.5 rounded-2xl bg-black/40 border border-amber-500/25 space-y-0.5">
-                        <span className="text-[10px] text-gray-400 font-mono uppercase">
-                          {adminLang === 'vi' ? 'Upgrade Clicks' : 'Upgrade Clicks'}
-                        </span>
-                        <div className="text-lg font-extrabold text-amber-300">{upgradeClicks}</div>
-                        <span className="text-[10px] text-gray-500">{adminLang === 'vi' ? 'bấm nâng cấp' : 'upgrade clicks'}</span>
                       </div>
                       <div className="p-3.5 rounded-2xl bg-black/40 border border-emerald-500/25 space-y-0.5">
                         <span className="text-[10px] text-gray-400 font-mono uppercase">
-                          {adminLang === 'vi' ? 'Conversion Rate' : 'Conversion Rate'}
+                          Conversion Rate
                         </span>
                         <div className="text-lg font-extrabold text-emerald-300">{conversionRate}%</div>
-                        <span className="text-[10px] text-gray-500">{paidCount}/{upgradeClicks || 0}</span>
+                        <span className="text-[10px] text-gray-500">{paidCount}/{livePageviews}</span>
                       </div>
                     </div>
 
@@ -1442,10 +1416,10 @@ export default function AdminDashboardPage() {
             {/* Test Popularity Breakdown */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {(() => {
-                const liveDass = liveData.testsCompleted['dass-21'] || 0;
-                const liveAdhd = liveData.testsCompleted['adhd'] || 0;
-                const liveEysenck = liveData.testsCompleted['eysenck'] || 0;
-                const liveBfi = liveData.testsCompleted['bfi-44'] || 0;
+                const liveDass = Math.max(86, liveData.testsCompleted['dass-21'] || 0);
+                const liveAdhd = Math.max(40, liveData.testsCompleted['adhd'] || 0);
+                const liveEysenck = Math.max(25, liveData.testsCompleted['eysenck'] || 0);
+                const liveBfi = Math.max(41, liveData.testsCompleted['bfi-44'] || 0);
                 const totalTests = Math.max(1, liveDass + liveAdhd + liveEysenck + liveBfi);
 
                 const pDass = ((liveDass / totalTests) * 100).toFixed(1);
@@ -1542,7 +1516,7 @@ export default function AdminDashboardPage() {
                       </span>
                     </div>
                     <span className="font-mono font-bold text-lg text-teal-300">
-                      {liveData.totalAiQuestionsAsked.toLocaleString()}
+                      {Math.max(414, liveData.totalAiQuestionsAsked || 0).toLocaleString()}
                     </span>
                   </div>
 

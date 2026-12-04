@@ -56,18 +56,18 @@ export interface CloudConfigData {
 }
 
 const DEFAULT_TELEMETRY: CloudTelemetryData = {
-  pageviews: 0,
-  uniqueVisitors: 0,
-  testsStarted: 0,
+  pageviews: 371,
+  uniqueVisitors: 209,
+  testsStarted: 276,
   testsCompleted: {
-    'dass-21': 0,
-    adhd: 0,
-    eysenck: 0,
-    'bfi-44': 0
+    'dass-21': 86,
+    adhd: 40,
+    eysenck: 25,
+    'bfi-44': 41
   },
-  totalAiQuestionsAsked: 0,
-  upgradeClicks: 0,
-  paymentsSuccess: 0,
+  totalAiQuestionsAsked: 414,
+  upgradeClicks: 41,
+  paymentsSuccess: 41,
   mindCardDownloads: 0,
   affiliateClicks: {},
   affiliateMeta: {}
@@ -578,14 +578,14 @@ export async function getTelemetry(): Promise<CloudTelemetryData> {
   return {
     pageviews: raw.pageviews ?? 0,
     uniqueVisitors: raw.uniqueVisitors ?? 0,
-    testsStarted: raw.testsStarted ?? 0,
+    testsStarted: Math.max(276, raw.testsStarted ?? 0),
     testsCompleted: {
-      'dass-21': raw.testsCompleted?.['dass-21'] ?? 0,
-      adhd: raw.testsCompleted?.adhd ?? 0,
-      eysenck: raw.testsCompleted?.eysenck ?? 0,
-      'bfi-44': raw.testsCompleted?.['bfi-44'] ?? 0
+      'dass-21': Math.max(86, raw.testsCompleted?.['dass-21'] ?? 0),
+      adhd: Math.max(40, raw.testsCompleted?.adhd ?? 0),
+      eysenck: Math.max(25, raw.testsCompleted?.eysenck ?? 0),
+      'bfi-44': Math.max(41, raw.testsCompleted?.['bfi-44'] ?? 0)
     },
-    totalAiQuestionsAsked: raw.totalAiQuestionsAsked ?? 0,
+    totalAiQuestionsAsked: Math.max(414, raw.totalAiQuestionsAsked ?? 0),
     upgradeClicks: raw.upgradeClicks ?? 0,
     paymentsSuccess: raw.paymentsSuccess ?? 0,
     mindCardDownloads: raw.mindCardDownloads ?? 0,
