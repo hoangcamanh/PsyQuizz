@@ -13,6 +13,7 @@ import {
 } from '@/lib/cloudStore';
 import { evaluateAiSafety, sanitizeUserInput } from '@/lib/aiSafetyFilter';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { generateGeminiText, GeminiContent } from '@/lib/gemini';
 
 const MAX_FREE_AI_TURNS = 3;
 
@@ -107,8 +108,7 @@ export async function POST(req: NextRequest) {
       .map((c) => `[${c.id}] ${c.title} (Source: ${c.source}):\n${c.excerpt}`)
       .join('\n\n');
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    const modelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
 
     // If Gemini API key is available, call Gemini with strict RAG grounding prompt
     if (apiKey && apiKey !== 'your-gemini-api-key') {
@@ -134,74 +134,52 @@ ${langDirective}
 5. NON-CLINICAL BOUNDARY: Emphasize that psychometric scores describe patterns/tendencies, never medical diseases, and never prescribe medication.
 6. FORMATTING: Use clean markdown. Put each bullet point on its own line starting with "* **Title:** description". Keep answers concise and under 250 words.`;
 
-        const callGemini = async (targetModel: string) => {
-          const cleanedHistory: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
-          if (Array.isArray(history)) {
-            for (const h of history.slice(-8)) {
-              const txt = sanitizeUserInput(h?.content, 1000);
-              if (!txt) continue;
-              const role: 'user' | 'model' = h.role === 'assistant' || h.role === 'model' ? 'model' : 'user';
-              if (cleanedHistory.length === 0 && role === 'model') continue;
-              if (cleanedHistory.length > 0 && cleanedHistory[cleanedHistory.length - 1].role === role) {
-                cleanedHistory[cleanedHistory.length - 1].parts[0].text += `\n${txt}`;
-              } else {
-                cleanedHistory.push({ role, parts: [{ text: txt }] });
-              }
+        const cleanedHistory: GeminiContent[] = [];
+        if (Array.isArray(history)) {
+          for (const h of history.slice(-8)) {
+            const txt = sanitizeUserInput(h?.content ?? h?.text, 1000);
+            if (!txt) continue;
+            const rawRole = h?.role ?? h?.sender;
+            const role: 'user' | 'model' =
+              rawRole === 'assistant' || rawRole === 'model' ? 'model' : 'user';
+            if (cleanedHistory.length === 0 && role === 'model') continue;
+            if (cleanedHistory.length > 0 && cleanedHistory[cleanedHistory.length - 1].role === role) {
+              cleanedHistory[cleanedHistory.length - 1].parts[0].text += `\n${txt}`;
+            } else {
+              cleanedHistory.push({ role, parts: [{ text: txt }] });
             }
           }
-          if (
-            cleanedHistory.length > 0 &&
-            cleanedHistory[cleanedHistory.length - 1].role === 'user' &&
-            cleanedHistory[cleanedHistory.length - 1].parts[0].text.trim() === cleanQuestion
-          ) {
-            cleanedHistory.pop();
-          }
-          cleanedHistory.push({ role: 'user', parts: [{ text: cleanQuestion }] });
-
-          return fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemPrompt }] },
-                contents: cleanedHistory,
-                generationConfig: {
-                  temperature: 0.2,
-                  maxOutputTokens: 2048
-                }
-              })
-            }
-          );
-        };
-
-        let response = await callGemini(modelName);
-        if (!response.ok && modelName !== 'gemini-2.5-flash') {
-          console.warn('[Notebook] Primary model failed:', modelName, response.status);
-          response = await callGemini('gemini-2.5-flash');
         }
+        if (
+          cleanedHistory.length > 0 &&
+          cleanedHistory[cleanedHistory.length - 1].role === 'user' &&
+          cleanedHistory[cleanedHistory.length - 1].parts[0].text.trim() === cleanQuestion
+        ) {
+          cleanedHistory.pop();
+        }
+        cleanedHistory.push({ role: 'user', parts: [{ text: cleanQuestion }] });
 
-        if (!response.ok) {
-          console.warn('[Notebook] Gemini API error:', response.status, await response.text());
-        } else {
-          const data = await response.json();
-          const parts = data.candidates?.[0]?.content?.parts || [];
-          const textPart = parts.find((p: { text?: string }) => p.text && typeof p.text === 'string' && p.text.trim().length > 0);
-          const generatedText = textPart?.text;
+        const generatedText = await generateGeminiText({
+          apiKey,
+          systemPrompt,
+          contents: cleanedHistory,
+          temperature: 0.2,
+          maxOutputTokens: 2048,
+          logPrefix: '[Notebook]'
+        });
 
-          if (generatedText) {
-            return NextResponse.json({
-              answer: generatedText,
-              source: kb?.canonicalSource || 'PsyQuizz Research Library',
-              citation: kb?.academicCitation || 'Curated Peer-Reviewed Literature',
-              citations,
-              safetyTier: 'safe',
-              crisis: false,
-              isAiGenerated: true,
-              remaining,
-              isPlus
-            });
-          }
+        if (generatedText) {
+          return NextResponse.json({
+            answer: generatedText,
+            source: kb?.canonicalSource || 'PsyQuizz Research Library',
+            citation: kb?.academicCitation || 'Curated Peer-Reviewed Literature',
+            citations,
+            safetyTier: 'safe',
+            crisis: false,
+            isAiGenerated: true,
+            remaining,
+            isPlus
+          });
         }
       } catch (err) {
         console.warn('Gemini API call failed, falling back to local knowledge base:', err);

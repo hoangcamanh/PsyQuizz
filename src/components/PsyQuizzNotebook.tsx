@@ -413,7 +413,7 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
           assessmentId: assessment.id,
           question: text,
           userResultsSummary: resultsSummary || assessment.subtitle,
-          history: messages.slice(-4),
+          history: messages.slice(-6).map((m) => ({ role: m.sender, content: m.text })),
           locale,
           anonymousKey
         })

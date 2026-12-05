@@ -496,20 +496,33 @@ export function queryAssessmentKnowledge(
   // Keyword intent mapping (supports both English and Vietnamese query terms)
   const matchesAny = (words: string[]) => words.some(w => qLower.includes(w));
 
-  // 1. Direct FAQ match check
+  // 1. Direct FAQ match check (score by keyword specificity; ignore '/42' denominator false positives)
+  const qWithoutDenominator = qLower.replace(/\/\d+/g, '');
+  let bestFaq: { item: (typeof kb.faq)[number]; hits: number } | null = null;
   for (const item of kb.faq) {
-    if (item.keywords && item.keywords.some(k => qLower.includes(k))) {
-      let personalizedNote = '';
-      if (userResultsSummary) {
-        personalizedNote = `\n\n📌 **Context for your score:** Applying this literature framework is particularly relevant given your current result (${userResultsSummary}).`;
+    if (!item.keywords || item.keywords.length === 0) continue;
+    const hits = item.keywords.filter((k) => {
+      const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (/^\d+$/.test(k)) {
+        return new RegExp(`(^|\\s)${escaped}(\\s|$|[?.,!])`).test(qWithoutDenominator);
       }
-      return {
-        answer: `### Academic Research Analysis\n\n${item.answer}${personalizedNote}`,
-        source: kb.canonicalSource,
-        citation: item.citation,
-        tags: ['Grounded Q&A', 'Curated Research']
-      };
+      return qWithoutDenominator.includes(k);
+    }).length;
+    if (hits > 0 && (!bestFaq || hits > bestFaq.hits)) {
+      bestFaq = { item, hits };
     }
+  }
+  if (bestFaq && (bestFaq.hits >= 2 || (bestFaq.hits === 1 && !matchesAny(['depression', 'anxiety', 'stress', 'trầm cảm', 'lo âu', 'căng thẳng', 'ngủ', 'sleep', 'nghỉ'])))) {
+    let personalizedNote = '';
+    if (userResultsSummary) {
+      personalizedNote = `\n\n📌 **Context for your score:** Applying this literature framework is particularly relevant given your current result (${userResultsSummary}).`;
+    }
+    return {
+      answer: `### Academic Research Analysis\n\n${bestFaq.item.answer}${personalizedNote}`,
+      source: kb.canonicalSource,
+      citation: bestFaq.item.citation,
+      tags: ['Grounded Q&A', 'Curated Research']
+    };
   }
 
   // 2. Career / Vocational Questions

@@ -3,6 +3,7 @@ import { AssessmentHistoryRecord } from '@/lib/assessmentHistory';
 import { getEntitlement, isEntitlementActive } from '@/lib/cloudStore';
 import { evaluateAiSafety, sanitizeUserInput } from '@/lib/aiSafetyFilter';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { generateGeminiText, GeminiContent } from '@/lib/gemini';
 
 export const dynamic = 'force-dynamic';
 
@@ -281,8 +282,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    const modelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
 
     if (apiKey && apiKey !== 'your-gemini-api-key') {
       try {
@@ -370,48 +370,28 @@ RULES:
           return cleaned;
         };
 
-        const contents =
+        const contents: GeminiContent[] =
           mode === 'report'
             ? [{ role: 'user', parts: [{ text: isVi ? 'Hãy tổng hợp báo cáo phân tích chéo cho hồ sơ của tôi.' : 'Generate my cross-scale psychological synthesis report.' }] }]
             : buildChatContents();
 
-        const callGemini = async (targetModel: string) =>
-          fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${apiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemPrompt }] },
-                contents,
-                generationConfig: {
-                  temperature: mode === 'chat' ? 0.2 : 0.25,
-                  maxOutputTokens: 4096
-                }
-              })
-            }
-          );
+        const answerText = await generateGeminiText({
+          apiKey,
+          systemPrompt,
+          contents,
+          temperature: mode === 'chat' ? 0.2 : 0.25,
+          maxOutputTokens: 4096,
+          logPrefix: '[Cross-Analysis]'
+        });
 
-        let geminiRes = await callGemini(modelName);
-        if (!geminiRes.ok && modelName !== 'gemini-2.5-flash') {
-          console.error('[Cross-Analysis] Primary model failed:', modelName, geminiRes.status);
-          geminiRes = await callGemini('gemini-2.5-flash');
-        }
-
-        if (geminiRes.ok) {
-          const gData = await geminiRes.json();
-          const answerText = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (answerText) {
-            return NextResponse.json({
-              answer: answerText,
-              matrix,
-              references: ACADEMIC_REFERENCES,
-              remaining,
-              isPlus
-            });
-          }
-        } else {
-          console.error('[Cross-Analysis] Gemini API error:', geminiRes.status, await geminiRes.text());
+        if (answerText) {
+          return NextResponse.json({
+            answer: answerText,
+            matrix,
+            references: ACADEMIC_REFERENCES,
+            remaining,
+            isPlus
+          });
         }
       } catch (err) {
         console.error('[Cross-Analysis] Gemini fallback:', err);
