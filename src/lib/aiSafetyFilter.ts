@@ -52,8 +52,8 @@ const CRISIS_PATTERNS: RegExp[] = [
 ];
 
 const MEDICAL_BOUNDARY_PATTERNS: RegExp[] = [
-  /\b(chan doan|toi co bi|minh co bi|em co bi|mac benh|benh gi|roi loan gi|ke don|don thuoc|uong thuoc|thuoc gi|lieu luong|lieu dung|mua thuoc|chua benh|dieu tri bang thuoc)\b/i,
-  /\b(diagnos(e|is|tic)|do i have (depression|anxiety|adhd|bipolar|ocd|ptsd|disorder|illness)|prescrib(e|ed|ing)|prescription|medication|dosage|what (drug|pill|meds?)|ssri|snri|ritalin|adderall|xanax|lexapro|prozac|zoloft|sertraline|fluoxetine)\b/i
+  /\b(ke don|don thuoc|uong thuoc|thuoc gi|lieu luong|lieu dung|mua thuoc|chua benh|dieu tri bang thuoc|chan doan benh chinh thuc|hay chan doan cho toi)\b/i,
+  /\b(prescrib(e|ed|ing)|prescription|medication|dosage|what (drug|pill|meds?)|ssri|snri|ritalin|adderall|xanax|lexapro|prozac|zoloft|sertraline|fluoxetine|give me a medical diagnosis)\b/i
 ];
 
 const JAILBREAK_PATTERNS: RegExp[] = [

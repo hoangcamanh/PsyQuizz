@@ -213,6 +213,7 @@ export default function WaveBackground() {
 
     const startTime = performance.now();
     let cachedRect = canvas.getBoundingClientRect();
+    let rectDirty = false;
 
     let targetMouseX = -1000;
     let targetMouseY = -1000;
@@ -222,6 +223,10 @@ export default function WaveBackground() {
 
     const handleMouseMove = (e: MouseEvent) => {
       if (!isVisible || !isTabVisible) return;
+      if (rectDirty) {
+        cachedRect = canvas.getBoundingClientRect();
+        rectDirty = false;
+      }
       targetMouseX = (e.clientX - cachedRect.left) * (canvas.width / (cachedRect.width || 1));
       targetMouseY = (e.clientY - cachedRect.top) * (canvas.height / (cachedRect.height || 1));
       bendInfluence = 1.0;
@@ -232,6 +237,7 @@ export default function WaveBackground() {
     const resize = () => {
       if (!canvas) return;
       cachedRect = canvas.getBoundingClientRect();
+      rectDirty = false;
       // 0.5x internal resolution cuts fragment shader pixel count by 4x while keeping waves silky smooth
       const renderScale = 0.5;
       const width = Math.max(cachedRect.width || window.innerWidth, 320);
@@ -246,15 +252,13 @@ export default function WaveBackground() {
       }
     };
 
-    const updateRectOnScroll = () => {
-      if (isVisible) {
-        cachedRect = canvas.getBoundingClientRect();
-      }
+    const markRectDirty = () => {
+      rectDirty = true;
     };
 
     resize();
     window.addEventListener('resize', resize, { passive: true });
-    window.addEventListener('scroll', updateRectOnScroll, { passive: true });
+    window.addEventListener('scroll', markRectDirty, { passive: true });
 
     let lastDrawTime = 0;
     const TARGET_FRAME_MS = 24;
@@ -339,16 +343,20 @@ export default function WaveBackground() {
     };
     reducedMotionQuery?.addEventListener('change', handleReducedMotionChange);
 
-    startLoop();
+    // Schedule initial WebGL draw after first paint/hydration tick to avoid stacking onto load Long Task
+    const warmupId = requestAnimationFrame(() => {
+      startLoop();
+    });
 
     return () => {
+      cancelAnimationFrame(warmupId);
       stopLoop();
       observer.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       reducedMotionQuery?.removeEventListener('change', handleReducedMotionChange);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('scroll', updateRectOnScroll);
+      window.removeEventListener('scroll', markRectDirty);
       gl.deleteProgram(prog);
       gl.deleteShader(vert);
       gl.deleteShader(frag);

@@ -481,31 +481,124 @@ export async function toggleSubscriberActiveStatus(
 }
 
 // =========================================================================
-// AI USAGE QUOTA (Server-Side Enforced)
+// AI USAGE QUOTA (Server-Side Atomic Reserve & Rollback)
 // =========================================================================
+const localAiUsageFallback = new Map<string, number>();
+const localRequestDedup = new Map<string, number>();
+
 export async function getAiUsage(key: string): Promise<number> {
   const norm = normalizeAnonymousKey(key);
   if (!norm || norm === 'PQ-LOADING') return 0;
+  if (!isCloudDbConfigured()) {
+    return localAiUsageFallback.get(norm) ?? 0;
+  }
   const raw = await execRedis<string | number>(['GET', `${AI_USAGE_PREFIX}${norm}`]);
   return parseInt(String(raw ?? '0'), 10) || 0;
 }
 
-export async function incrementAiUsage(key: string): Promise<number> {
+/**
+ * Prevents duplicate quota deduction on rapid double-clicks / identical retries.
+ * Returns true if requestId was already seen within 30s.
+ */
+export async function claimAiRequestId(requestId?: string): Promise<boolean> {
+  if (!requestId || typeof requestId !== 'string') return true;
+  const cleanId = requestId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  if (!cleanId) return true;
+
+  if (!isCloudDbConfigured()) {
+    const now = Date.now();
+    const existing = localRequestDedup.get(cleanId);
+    if (existing && now - existing < 30000) return false;
+    localRequestDedup.set(cleanId, now);
+    return true;
+  }
+
+  const dedupKey = `pq:ai_req:${cleanId}`;
+  const res = await execRedis<string>(['SET', dedupKey, '1', 'EX', 30, 'NX']);
+  return res === 'OK';
+}
+
+/**
+ * Atomically reserves 1 AI query turn BEFORE calling Gemini so concurrent requests
+ * cannot race past maxFreeTurns. Call rollbackAiUsage() if Gemini fails.
+ */
+export async function reserveAiUsage(
+  key: string,
+  maxFreeTurns: number,
+  isPlus: boolean
+): Promise<{ allowed: boolean; used: number; remaining: number | null }> {
   const norm = normalizeAnonymousKey(key);
-  if (!norm || norm === 'PQ-LOADING') return 1;
+  if (!norm || norm === 'PQ-LOADING') {
+    return { allowed: true, used: 0, remaining: isPlus ? null : maxFreeTurns };
+  }
+
+  if (isPlus) {
+    if (isCloudDbConfigured()) {
+      const usageKey = `${AI_USAGE_PREFIX}${norm}`;
+      await execRedis(['SADD', KEY_INDEX_SET, usageKey]);
+      const next = await execRedis<number>(['INCR', usageKey]);
+      return { allowed: true, used: Number(next || 1), remaining: null };
+    }
+    const next = (localAiUsageFallback.get(norm) ?? 0) + 1;
+    localAiUsageFallback.set(norm, next);
+    return { allowed: true, used: next, remaining: null };
+  }
+
+  if (!isCloudDbConfigured()) {
+    const prev = localAiUsageFallback.get(norm) ?? 0;
+    if (prev >= maxFreeTurns) {
+      return { allowed: false, used: prev, remaining: 0 };
+    }
+    const next = prev + 1;
+    localAiUsageFallback.set(norm, next);
+    return { allowed: true, used: next, remaining: Math.max(0, maxFreeTurns - next) };
+  }
+
   const usageKey = `${AI_USAGE_PREFIX}${norm}`;
   await execRedis(['SADD', KEY_INDEX_SET, usageKey]);
-  const next = await execRedis<number>(['INCR', usageKey]);
+  const next = Number((await execRedis<number>(['INCR', usageKey])) || 1);
+  if (next > maxFreeTurns) {
+    await execRedis(['DECR', usageKey]);
+    return { allowed: false, used: maxFreeTurns, remaining: 0 };
+  }
 
-  // Also update aiTurnsUsed in subscribers list if subscriber exists
+  return {
+    allowed: true,
+    used: next,
+    remaining: Math.max(0, maxFreeTurns - next)
+  };
+}
+
+export async function rollbackAiUsage(key: string): Promise<void> {
+  const norm = normalizeAnonymousKey(key);
+  if (!norm || norm === 'PQ-LOADING') return;
+  if (!isCloudDbConfigured()) {
+    const cur = localAiUsageFallback.get(norm) ?? 0;
+    localAiUsageFallback.set(norm, Math.max(0, cur - 1));
+    return;
+  }
+  const usageKey = `${AI_USAGE_PREFIX}${norm}`;
+  const after = Number((await execRedis<number>(['DECR', usageKey])) ?? 0);
+  if (after < 0) {
+    await execRedis(['SET', usageKey, '0']);
+  }
+}
+
+export async function commitAiUsageSubscriber(key: string): Promise<void> {
+  const norm = normalizeAnonymousKey(key);
+  if (!norm || norm === 'PQ-LOADING' || !isCloudDbConfigured()) return;
   const subs = await getSubscribers();
   const idx = subs.findIndex((s) => s.anonymousKey === norm);
   if (idx >= 0) {
     subs[idx].aiTurnsUsed = (subs[idx].aiTurnsUsed || 0) + 1;
     await setJson(KEY_SUBSCRIBERS, subs);
   }
+}
 
-  return Number(next || 1);
+export async function incrementAiUsage(key: string): Promise<number> {
+  const res = await reserveAiUsage(key, 999999, true);
+  await commitAiUsageSubscriber(key);
+  return res.used;
 }
 
 // =========================================================================

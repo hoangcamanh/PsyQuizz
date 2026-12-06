@@ -353,53 +353,111 @@ export interface RetrievedCitationChunk {
 const CROSS_LANG_SYNONYMS: Record<string, string[]> = {
   stress: ['cang thang', 'ap luc', 'stress', 'burnout', 'kiet suc'],
   anxiety: ['lo au', 'hoi hop', 'panic', 'hoang loan', 'anxiety'],
-  depression: ['tram cam', 'buon ba', 'vo nghia', 'depression', 'dong luc'],
-  inattention: ['tap trung', 'tri hoan', 'xao nhang', 'procrastinat', 'focus', 'inattention', 'executive'],
-  hyperactivity: ['tang dong', 'bon chon', 'boc dong', 'hyperactiv', 'impulsiv', 'restless'],
-  neuroticism: ['nhay cam', 'bat on', 'neuroticism', 'emotional'],
-  extraversion: ['huong ngoai', 'huong noi', 'introvert', 'extravert'],
+  depression: ['tram cam', 'buon ba', 'vo nghia', 'depression', 'mat dong luc'],
+  inattention: ['tap trung', 'tri hoan', 'xao nhang', 'procrastination', 'inattention', 'executive function'],
+  hyperactivity: ['tang dong', 'bon chon', 'boc dong', 'hyperactivity', 'impulsivity', 'restlessness'],
+  neuroticism: ['nhay cam cam xuc', 'bat on cam xuc', 'neuroticism', 'emotional sensitivity'],
+  extraversion: ['huong ngoai', 'huong noi', 'introvert', 'extravert', 'extraversion'],
   conscientiousness: ['tan tam', 'ky luat', 'conscientiousness'],
-  agreeableness: ['de chiu', 'hai hoa', 'agreeableness'],
+  agreeableness: ['de chiu', 'hoa thuan', 'agreeableness'],
   openness: ['coi mo', 'sang tao', 'openness'],
-  lie: ['chan that', 'noi doi', 'chuan muc', 'lie', 'social desirability'],
-  sleep: ['ngu', 'giac ngu', 'sleep', 'insomnia'],
-  career: ['nghe nghiep', 'cong viec', 'career', 'job', 'work']
+  lie: ['chan that', 'chuan muc xa hoi', 'lie scale', 'social desirability'],
+  sleep: ['giac ngu', 'mat ngu', 'kho ngu', 'insomnia', 'sleep'],
+  career: ['nghe nghiep', 'cong viec', 'dinh huong nghe', 'career', 'workplace', 'vocation']
 };
 
-function resolveKnowledgeEntry(assessmentId: string): CuratedAssessmentKnowledge {
+const STOP_TOKENS = new Set([
+  'the', 'and', 'for', 'are', 'you', 'how', 'what', 'why', 'does', 'with', 'this', 'that', 'from',
+  'la', 'gi', 'nhu', 'the', 'nao', 'cua', 'toi', 'minh', 'ban', 'cho', 'voi', 'cac', 'nhung', 'hay', 'bao', 'nhieu', 'cau', 'hoi'
+]);
+
+function normalizeTextAscii(input: string): string {
+  return (input || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasWholePhrase(haystack: string, phrase: string): boolean {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(haystack);
+}
+
+function needsScientificEvidence(normQuestion: string): boolean {
+  if (!normQuestion || normQuestion.length < 4) return false;
+  // Skip trivial greetings, clock/time checks, or conversational meta-questions
+  if (
+    /^(xin chao|chao|chao ban|hello|hi|hey|cam on|thank(s| you)?|ok|oke)[!.? ]*$/.test(normQuestion) ||
+    /\b(may gio|bay gio la|what time|today date|hom nay ngay)\b/.test(normQuestion) ||
+    /\b(toi (da )?hoi|minh (da )?hoi|how many questions (did|have) i)\b/.test(normQuestion)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function resolveKnowledgeEntry(assessmentId: string): CuratedAssessmentKnowledge | null {
   const norm = (assessmentId || '').toLowerCase().trim();
   if (KNOWLEDGE_BASE[norm]) return KNOWLEDGE_BASE[norm];
-  if (norm.includes('dass')) return KNOWLEDGE_BASE['dass-21'];
-  if (norm.includes('bfi') || norm.includes('big')) return KNOWLEDGE_BASE['bfi-44'];
-  if (norm.includes('eysenck') || norm.includes('epi')) return KNOWLEDGE_BASE['eysenck'];
-  return KNOWLEDGE_BASE['adhd'];
+  if (norm === 'dass21') return KNOWLEDGE_BASE['dass-21'];
+  if (norm === 'bfi44') return KNOWLEDGE_BASE['bfi-44'];
+  if (norm === 'epi' || norm === 'epi-57') return KNOWLEDGE_BASE['eysenck'];
+  if (norm === 'asrs') return KNOWLEDGE_BASE['adhd'];
+  return null;
 }
 
 /**
- * Retrieves the most relevant grounded excerpts from KNOWLEDGE_BASE for RAG.
+ * Keyword-based retriever over the static curated KNOWLEDGE_BASE.
+ * Strictly scopes to assessmentId, drops low-relevance chunks, and permits empty results [].
  */
 export function retrieveKnowledgeChunks(
   assessmentId: string,
   userQuestion: string,
   userResultsSummary?: string,
-  maxChunks = 4
+  maxChunks = 4,
+  minScore = 3
 ): RetrievedCitationChunk[] {
   const kb = resolveKnowledgeEntry(assessmentId);
-  const combinedQuery = `${userQuestion || ''} ${userResultsSummary || ''}`
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd');
+  if (!kb) return [];
 
-  // Expand query tokens with bilingual psychological synonyms
-  const expandedTokens = new Set(
-    combinedQuery.split(/[^a-z0-9]+/).filter((t) => t.length >= 3)
-  );
+  const normQuestion = normalizeTextAscii(userQuestion);
+  if (!needsScientificEvidence(normQuestion)) {
+    return [];
+  }
+
+  // Emphasize the actual user question; only add summary terms when relevant to the question
+  const queryNorm = normQuestion;
+  const rawTokens = queryNorm
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 3 && !STOP_TOKENS.has(t));
+
+  const expandedConcepts = new Set<string>(rawTokens);
   for (const [concept, aliases] of Object.entries(CROSS_LANG_SYNONYMS)) {
-    if (aliases.some((a) => combinedQuery.includes(a))) {
-      expandedTokens.add(concept);
-      aliases.forEach((a) => a.split(/\s+/).forEach((w) => expandedTokens.add(w)));
+    if (aliases.some((alias) => hasWholePhrase(queryNorm, alias))) {
+      expandedConcepts.add(concept);
+      aliases.forEach((alias) => {
+        if (alias.includes(' ') || alias.length >= 5) {
+          expandedConcepts.add(alias);
+        }
+      });
     }
+  }
+
+  // If the question itself had no specific domain words (e.g., purely vague phrasing), check summary lightly
+  if (expandedConcepts.size === 0 && userResultsSummary) {
+    const normSummary = normalizeTextAscii(userResultsSummary);
+    for (const [concept, aliases] of Object.entries(CROSS_LANG_SYNONYMS)) {
+      if (aliases.some((alias) => hasWholePhrase(normSummary, alias))) {
+        expandedConcepts.add(concept);
+      }
+    }
+  }
+
+  if (expandedConcepts.size === 0) {
+    return [];
   }
 
   interface Candidate {
@@ -412,33 +470,32 @@ export function retrieveKnowledgeChunks(
   const candidates: Candidate[] = [];
 
   const scoreText = (text: string, extraKeywords: string[] = []): number => {
-    const norm = text
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd');
-    let s = 0;
-    expandedTokens.forEach((tok) => {
-      if (norm.includes(tok)) s += 2;
+    const norm = normalizeTextAscii(text);
+    let score = 0;
+    expandedConcepts.forEach((term) => {
+      if (hasWholePhrase(norm, term)) {
+        score += term.includes(' ') ? 4 : 3;
+      }
     });
     extraKeywords.forEach((kw) => {
-      if (combinedQuery.includes(kw.toLowerCase())) s += 5;
+      const kwNorm = normalizeTextAscii(kw);
+      if (kwNorm.length >= 3 && hasWholePhrase(queryNorm, kwNorm)) {
+        score += 5;
+      }
     });
-    return s;
+    return score;
   };
 
-  // 1. Articles
   for (const art of kb.articles) {
     const excerpt = `${art.content} Key takeaways: ${art.keyTakeaways.join('; ')}`;
     candidates.push({
       title: art.title,
       source: kb.academicCitation,
       excerpt,
-      score: scoreText(`${art.title} ${art.category} ${excerpt}`) + 1
+      score: scoreText(`${art.title} ${art.category} ${excerpt}`)
     });
   }
 
-  // 2. FAQs
   for (const faq of kb.faq) {
     candidates.push({
       title: faq.question,
@@ -448,7 +505,6 @@ export function retrieveKnowledgeChunks(
     });
   }
 
-  // 3. Dimension Strengths & Cautions
   for (const sc of kb.strengthsAndCautions) {
     const excerpt = `Strengths: ${sc.strengths.join('; ')}. Cautions: ${sc.cautions.join('; ')}. Recommendations: ${sc.recommendations.join('; ')}.`;
     candidates.push({
@@ -459,7 +515,6 @@ export function retrieveKnowledgeChunks(
     });
   }
 
-  // 4. Development Strategies (if present)
   if (kb.developmentStrategies) {
     for (const ds of kb.developmentStrategies) {
       candidates.push({
@@ -471,17 +526,26 @@ export function retrieveKnowledgeChunks(
     }
   }
 
-  // 5. Foundational theory baseline
-  candidates.push({
-    title: `Foundational Theory — ${kb.title}`,
-    source: kb.academicCitation,
-    excerpt: `${kb.foundationalTheory}${kb.neurobiologyNote ? ` ${kb.neurobiologyNote}` : ''}`,
-    score: 1
-  });
+  // Only include foundational theory when user asks about theory/model/overview/neurobiology/research
+  if (
+    /\b(theory|model|ly thuyet|mo hinh|nguon goc|tac gia|khoa hoc|tai lieu|neuro|sinh hoc|than kinh|la gi|nghia la)\b/.test(
+      queryNorm
+    )
+  ) {
+    candidates.push({
+      title: `Foundational Theory — ${kb.title}`,
+      source: kb.academicCitation,
+      excerpt: `${kb.foundationalTheory}${kb.neurobiologyNote ? ` ${kb.neurobiologyNote}` : ''}`,
+      score: 4
+    });
+  }
 
-  candidates.sort((a, b) => b.score - a.score);
+  const relevant = candidates
+    .filter((c) => c.score >= minScore)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, maxChunks);
 
-  return candidates.slice(0, maxChunks).map((c, idx) => ({
+  return relevant.map((c, idx) => ({
     id: `S${idx + 1}`,
     title: c.title,
     source: c.source,
@@ -500,6 +564,17 @@ export function queryAssessmentKnowledge(
   locale: 'en' | 'vi' = 'en'
 ): { answer: string; source: string; citation: string; tags: string[] } {
   const kb = resolveKnowledgeEntry(assessmentId);
+  if (!kb) {
+    return {
+      answer:
+        locale === 'vi'
+          ? 'Không tìm thấy dữ liệu thang đo phù hợp.'
+          : 'No matching assessment knowledge entry found.',
+      source: 'PsyQuizz Knowledge Base',
+      citation: '',
+      tags: []
+    };
+  }
   const qLower = userQuestion.toLowerCase().trim();
 
   // Keyword intent mapping (supports both English and Vietnamese query terms)
@@ -707,23 +782,27 @@ export function queryAssessmentKnowledge(
     }
   }
 
-  // 7. General synthesized answer grounded in foundational theory
+  // 7. General synthesized answer grounded in foundational theory (assessment-type aware)
   if (locale === 'vi') {
-    let viText = `### Giải Thích Dựa Trên Kết Quả & Tài Liệu Khoa Học\n\n`;
+    const isPersonality = kb.assessmentId === 'bfi-44' || kb.assessmentId === 'eysenck';
+    let viText = `### Tổng Quan Theo Tài Liệu ${kb.assessmentId.toUpperCase()}\n\n`;
     if (userResultsSummary) {
-      viText += `📌 **Hồ sơ điểm của bạn:** ${userResultsSummary}\n\n`;
+      viText += `📌 **Hồ sơ hiện tại:** ${userResultsSummary}\n\n`;
     }
-    viText += `Dựa trên tài liệu gốc **${kb.canonicalSource}** (*${kb.academicCitation}*):\n\n` +
-      `* **Ý nghĩa điểm số:** Điểm cao phản ánh mức độ căng thẳng/triệu chứng mà bạn đang trải qua gần đây (không phải "lỗi" hay chẩn đoán bệnh lý vĩnh viễn).\n` +
-      `* **Khuyến nghị thực chứng:** Hãy ưu tiên nghỉ ngơi, điều chỉnh nhịp sinh học, chia nhỏ áp lực hàng ngày và theo dõi lại sau 2 tuần.\n\n` +
-      `*Lưu ý: Kết quả mang tính tự chiêm nghiệm, hãy tham vấn chuyên gia tâm lý/bác sĩ nếu tình trạng kéo dài.*\n` +
-      `[Nguồn: ${kb.academicCitation}]`;
+    viText += isPersonality
+      ? `Theo **${kb.canonicalSource}** (*${kb.academicCitation}*):\n\n` +
+        `* **Ý nghĩa hồ sơ:** Các chỉ số phản ánh xu hướng tính cách/khí chất tự nhiên của bạn (không phải triệu chứng bệnh lý hay thước đo tốt–xấu).\n` +
+        `* **Gợi ý ứng dụng:** Tận dụng nét nổi trội trong môi trường làm việc phù hợp và điều chỉnh thói quen dần theo mục tiêu cá nhân.\n\n`
+      : `Theo **${kb.canonicalSource}** (*${kb.academicCitation}*):\n\n` +
+        `* **Ý nghĩa điểm số:** Điểm số phản ánh mức độ biểu hiện sàng lọc gần đây, không phải chẩn đoán y khoa.\n` +
+        `* **Khuyến nghị:** Theo dõi nhịp sinh học, nghỉ ngơi hợp lý và trao đổi với chuyên gia tâm lý nếu khó khăn kéo dài.\n\n`;
+    viText += `[Nguồn: ${kb.academicCitation}]`;
 
     return {
       answer: viText,
       source: kb.canonicalSource,
       citation: kb.academicCitation,
-      tags: ['Tổng hợp học thuật', 'Dựa trên y văn']
+      tags: ['Tổng hợp học thuật']
     };
   }
 

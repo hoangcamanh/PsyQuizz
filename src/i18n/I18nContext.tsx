@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { Locale, I18nContextType } from './types';
 import { DEFAULT_LOCALE, LOCALE_COOKIE_KEY, LOCALE_STORAGE_KEY, SUPPORTED_LOCALES } from './config';
 import { dictionaries, getNestedTranslation } from './locales';
@@ -48,8 +48,12 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const saved = getSavedLocale();
-    setLocaleState(saved);
-    persistLocale(saved);
+    if (saved !== DEFAULT_LOCALE) {
+      setLocaleState(saved);
+    }
+    if (typeof document !== 'undefined' && document.documentElement.lang !== saved) {
+      document.documentElement.lang = saved;
+    }
     setIsInitialized(true);
   }, []);
 
@@ -73,8 +77,13 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     [locale]
   );
 
+  const contextValue = useMemo(
+    () => ({ locale, setLocale, t }),
+    [locale, setLocale, t]
+  );
+
   return (
-    <I18nContext.Provider value={{ locale, setLocale, t }}>
+    <I18nContext.Provider value={contextValue}>
       {children}
     </I18nContext.Provider>
   );

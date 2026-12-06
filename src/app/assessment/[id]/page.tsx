@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Header from '@/components/Header';
@@ -20,16 +21,61 @@ import {
   Trash2
 } from 'lucide-react';
 import { getAssessmentById } from '@/data/assessments';
-import { PsyQuizzNotebook } from '@/components/PsyQuizzNotebook';
-import SafeNextStepRouting from '@/components/SafeNextStepRouting';
 import { useTranslation } from '@/i18n/I18nContext';
 import { trackLiveEvent } from '@/lib/realtimeAnalytics';
 import { useAnonymous } from '@/context/AnonymousContext';
-import AssessmentVisualizer from '@/components/visualizations/AssessmentVisualizer';
-import ExportReportModal from '@/components/ExportReportModal';
-import AssessmentHistoryModal from '@/components/AssessmentHistoryModal';
-import PersonalMindCardModal from '@/components/PersonalMindCardModal';
 import { saveAssessmentToHistory } from '@/lib/assessmentHistory';
+
+const AssessmentVisualizer = dynamic(
+  () => import('@/components/visualizations/AssessmentVisualizer'),
+  { ssr: false }
+);
+const PsyQuizzNotebook = dynamic(
+  () => import('@/components/PsyQuizzNotebook').then((m) => m.PsyQuizzNotebook),
+  { ssr: false }
+);
+const SafeNextStepRouting = dynamic(() => import('@/components/SafeNextStepRouting'), {
+  ssr: false
+});
+const ExportReportModal = dynamic(() => import('@/components/ExportReportModal'), { ssr: false });
+const AssessmentHistoryModal = dynamic(() => import('@/components/AssessmentHistoryModal'), { ssr: false });
+const PersonalMindCardModal = dynamic(() => import('@/components/PersonalMindCardModal'), { ssr: false });
+
+const QuestionDotGrid = React.memo(function QuestionDotGrid({
+  questions,
+  answers,
+  currentIndex,
+  onSelectIndex
+}: {
+  questions: Array<{ id: number }>;
+  answers: Record<number, number>;
+  currentIndex: number;
+  onSelectIndex: (idx: number) => void;
+}) {
+  return (
+    <div className="pt-4 flex flex-wrap gap-1.5 justify-center max-h-24 overflow-y-auto border-t border-white/5">
+      {questions.map((q, idx) => {
+        const isAnswered = answers[q.id] !== undefined;
+        const isCurrent = idx === currentIndex;
+        return (
+          <button
+            key={q.id}
+            onClick={() => onSelectIndex(idx)}
+            className={`w-7 h-7 rounded-lg text-xs font-semibold transition-colors ${
+              isCurrent
+                ? 'bg-white text-black font-bold ring-1 ring-white'
+                : isAnswered
+                ? 'bg-purple-900/60 border border-purple-500/50 text-purple-200'
+                : 'bg-white/5 text-gray-500 hover:text-gray-300'
+            }`}
+          >
+            {idx + 1}
+          </button>
+        );
+      })}
+    </div>
+  );
+});
 
 export default function AssessmentRunnerPage() {
   const params = useParams();
@@ -53,18 +99,60 @@ export default function AssessmentRunnerPage() {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showMindCardModal, setShowMindCardModal] = useState(false);
 
-  // Warn before browser unload/refresh if test is in progress
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDraftRef = useRef<{ answers: Record<number, number>; currentIndex: number } | null>(null);
+
+  const clearPendingDraftSave = useCallback(() => {
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    pendingDraftRef.current = null;
+  }, []);
+
+  const flushPendingDraftSync = useCallback(() => {
+    if (typeof window === 'undefined' || !pendingDraftRef.current) return;
+    const payload = pendingDraftRef.current;
+    clearPendingDraftSave();
+    try {
+      localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ answers: payload.answers, currentIndex: payload.currentIndex, updatedAt: Date.now() })
+      );
+    } catch {
+      // Ignore storage unavailable / quota exceeded
+    }
+  }, [clearPendingDraftSave, draftStorageKey]);
+
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+      flushPendingDraftSync();
+    };
+  }, [flushPendingDraftSync]);
+
+  // Warn before browser unload/refresh & flush pending draft only if still in progress
   React.useEffect(() => {
     if (isCompleted || Object.keys(answers).length === 0) return;
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      flushPendingDraftSync();
       e.preventDefault();
       e.returnValue = '';
     };
 
+    const handlePageHide = () => {
+      flushPendingDraftSync();
+    };
+
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isCompleted, answers]);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [isCompleted, answers, flushPendingDraftSync]);
 
   useEffect(() => {
     trackLiveEvent('pageview');
@@ -109,27 +197,40 @@ export default function AssessmentRunnerPage() {
     }
   }, [gatePassed, startTracked, assessment?.id]);
 
-  // Autosave draft on answer/step change
+  // Coalesced autosave draft on answer/step change (avoids double JSON.stringify + localStorage write per click)
   useEffect(() => {
     if (typeof window === 'undefined' || isCompleted || Object.keys(answers).length === 0) return;
-    try {
-      localStorage.setItem(
-        draftStorageKey,
-        JSON.stringify({ answers, currentIndex, updatedAt: Date.now() })
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
+    pendingDraftRef.current = { answers, currentIndex };
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = setTimeout(() => {
+      draftTimerRef.current = null;
+      const payload = pendingDraftRef.current;
+      pendingDraftRef.current = null;
+      if (!payload) return;
+      try {
+        localStorage.setItem(
+          draftStorageKey,
+          JSON.stringify({ answers: payload.answers, currentIndex: payload.currentIndex, updatedAt: Date.now() })
+        );
+      } catch {
+        // Ignore storage unavailable / quota errors
+      }
+    }, 260);
   }, [answers, currentIndex, isCompleted, draftStorageKey]);
 
   useEffect(() => {
     if (isCompleted && assessment?.id) {
+      clearPendingDraftSave();
       trackLiveEvent('test_complete', { testId: assessment.id });
       if (typeof window !== 'undefined') {
-        localStorage.removeItem(draftStorageKey);
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {
+          // Ignore storage error
+        }
       }
     }
-  }, [isCompleted, assessment?.id, draftStorageKey]);
+  }, [isCompleted, assessment?.id, draftStorageKey, clearPendingDraftSave]);
 
   const handleAttemptExit = () => {
     if (!isCompleted && Object.keys(answers).length > 0) {
@@ -175,6 +276,11 @@ export default function AssessmentRunnerPage() {
   const progressPercent = Math.round((answeredCount / totalQuestions) * 100);
 
   const handleSelectOption = (value: number) => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+
     const updatedAnswers = {
       ...answers,
       [currentQuestion.id]: value
@@ -184,10 +290,12 @@ export default function AssessmentRunnerPage() {
     const isAllComplete = Object.keys(updatedAnswers).length >= totalQuestions;
 
     if (isAllComplete) {
-      setTimeout(() => {
+      clearPendingDraftSave();
+      advanceTimerRef.current = setTimeout(() => {
+        advanceTimerRef.current = null;
         setIsCompleted(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 240);
+      }, 200);
       return;
     }
 
@@ -211,14 +319,17 @@ export default function AssessmentRunnerPage() {
     }
 
     if (nextUnansweredIndex !== -1) {
-      setTimeout(() => {
+      advanceTimerRef.current = setTimeout(() => {
+        advanceTimerRef.current = null;
         setCurrentIndex(nextUnansweredIndex);
-      }, 180);
+      }, 150);
     } else {
-      setTimeout(() => {
+      clearPendingDraftSave();
+      advanceTimerRef.current = setTimeout(() => {
+        advanceTimerRef.current = null;
         setIsCompleted(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 240);
+      }, 200);
     }
   };
 
@@ -231,17 +342,31 @@ export default function AssessmentRunnerPage() {
   };
 
   const handleFinish = () => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    clearPendingDraftSave();
     setIsCompleted(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleReset = () => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    clearPendingDraftSave();
     setAnswers({});
     setCurrentIndex(0);
     setIsCompleted(false);
     setDraftRestored(false);
     if (typeof window !== 'undefined') {
-      localStorage.removeItem(draftStorageKey);
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch {
+        // Ignore storage error
+      }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -293,11 +418,17 @@ export default function AssessmentRunnerPage() {
       {/* Silky Wave WebGL Background */}
       <WaveBackground />
 
-      {/* Dark overlay & ambient cosmic glows */}
+      {/* Dark overlay & zero-blur radial ambient cosmic glows */}
       <div className="absolute inset-0 pointer-events-none z-[1] bg-gradient-to-b from-black/50 via-black/30 to-black/60" />
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-[2]">
-        <div className="absolute -top-40 -left-40 w-[650px] h-[650px] bg-purple-600/25 rounded-full blur-[140px] animate-pulse" style={{ animationDuration: '8s' }} />
-        <div className="absolute top-1/4 -right-40 w-[600px] h-[600px] bg-pink-500/20 rounded-full blur-[130px] animate-pulse" style={{ animationDuration: '6s' }} />
+        <div
+          className="absolute -top-40 -left-40 w-[650px] h-[650px] rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(147, 51, 234, 0.24) 0%, rgba(147, 51, 234, 0) 68%)' }}
+        />
+        <div
+          className="absolute top-1/4 -right-40 w-[600px] h-[600px] rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(236, 72, 153, 0.18) 0%, rgba(236, 72, 153, 0) 68%)' }}
+        />
       </div>
 
       {/* Navigation Header */}
@@ -311,12 +442,12 @@ export default function AssessmentRunnerPage() {
       </div>
 
       {/* Dedicated Questionnaire Runner Container */}
-      <main className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10 flex flex-col justify-center transition-all duration-300 ${
+      <main className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10 flex flex-col justify-center transition-[max-width] duration-300 ${
         isCompleted ? 'max-w-[95vw] min-w-[320px]' : 'max-w-4xl'
       }`}>
         {!gatePassed && !isCompleted ? (
           /* ================= UNIVERSAL CONSENT, DISCLAIMER & ADHD 18+ GATE ================= */
-          <div className="w-full rounded-3xl bg-[#0d0818]/90 backdrop-blur-xl border border-purple-500/30 text-white shadow-2xl p-6 sm:p-10 space-y-6">
+          <div className="w-full rounded-3xl bg-[#0d0818]/92 backdrop-blur-sm border border-purple-500/30 text-white shadow-2xl p-6 sm:p-10 space-y-6">
             <div className="flex items-start gap-3">
               <div className="p-2.5 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 shrink-0">
                 <ShieldAlert className="w-6 h-6" />
@@ -396,7 +527,7 @@ export default function AssessmentRunnerPage() {
           </div>
         ) : !isCompleted ? (
           /* ================= QUESTIONNAIRE CARD ================= */
-          <div className="w-full rounded-3xl bg-[#0d0818]/90 backdrop-blur-xl border border-white/15 text-white shadow-2xl shadow-black overflow-hidden flex flex-col">
+          <div className="w-full rounded-3xl bg-[#0d0818]/95 backdrop-blur-sm border border-white/15 text-white shadow-2xl shadow-black overflow-hidden flex flex-col">
             
             {/* Header */}
             <div className="px-6 sm:px-10 py-5 border-b border-white/10 bg-[#090512]/90 flex items-center justify-between">
@@ -489,7 +620,7 @@ export default function AssessmentRunnerPage() {
                     <button
                       key={opt.value}
                       onClick={() => handleSelectOption(opt.value)}
-                      className={`text-left p-4 sm:p-5 rounded-2xl border transition-all flex sm:flex-col sm:items-center sm:text-center items-start gap-3 min-h-[72px] sm:min-h-[88px] justify-center ${
+                      className={`text-left p-4 sm:p-5 rounded-2xl border transition-[transform,background-color,border-color,box-shadow] duration-150 flex sm:flex-col sm:items-center sm:text-center items-start gap-3 min-h-[72px] sm:min-h-[88px] justify-center ${
                         isSelected
                           ? 'bg-white text-black border-white shadow-xl scale-[1.02]'
                           : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/30 text-gray-200'
@@ -513,27 +644,12 @@ export default function AssessmentRunnerPage() {
               </div>
 
               {/* Quick Jump Dots */}
-              <div className="pt-4 flex flex-wrap gap-1.5 justify-center max-h-24 overflow-y-auto border-t border-white/5">
-                {questions.map((q, idx) => {
-                  const isAnswered = answers[q.id] !== undefined;
-                  const isCurrent = idx === currentIndex;
-                  return (
-                    <button
-                      key={q.id}
-                      onClick={() => setCurrentIndex(idx)}
-                      className={`w-7 h-7 rounded-lg text-xs font-semibold transition-all ${
-                        isCurrent
-                          ? 'bg-white text-black font-bold ring-1 ring-white'
-                          : isAnswered
-                          ? 'bg-purple-900/60 border border-purple-500/50 text-purple-200'
-                          : 'bg-white/5 text-gray-500 hover:text-gray-300'
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  );
-                })}
-              </div>
+              <QuestionDotGrid
+                questions={questions}
+                answers={answers}
+                currentIndex={currentIndex}
+                onSelectIndex={setCurrentIndex}
+              />
             </div>
 
             {/* Footer Controls */}
@@ -571,7 +687,7 @@ export default function AssessmentRunnerPage() {
         ) : (
           /* ================= RESULTS DASHBOARD ================= */
           results && (
-            <div className="w-full rounded-3xl bg-[#0d0818]/90 backdrop-blur-xl border border-white/15 text-white shadow-2xl shadow-black overflow-hidden flex flex-col space-y-10 p-8 sm:p-12 lg:p-14 animate-in fade-in duration-300">
+            <div className="w-full rounded-3xl bg-[#0d0818]/95 backdrop-blur-sm border border-white/15 text-white shadow-2xl shadow-black overflow-hidden flex flex-col space-y-10 p-8 sm:p-12 lg:p-14 animate-in fade-in duration-300">
               
               {/* Header */}
               <div className="border-b border-white/10 pb-6 space-y-4">
@@ -810,7 +926,7 @@ export default function AssessmentRunnerPage() {
       </div>
 
       {/* Export Report PDF Modal */}
-      {results && (
+      {results && showExportModal && (
         <ExportReportModal
           assessment={{
             id: assessment.id,
@@ -828,13 +944,15 @@ export default function AssessmentRunnerPage() {
       )}
 
       {/* Assessment History Modal */}
-      <AssessmentHistoryModal
-        isOpen={showHistoryModal}
-        onClose={() => setShowHistoryModal(false)}
-      />
+      {showHistoryModal && (
+        <AssessmentHistoryModal
+          isOpen={showHistoryModal}
+          onClose={() => setShowHistoryModal(false)}
+        />
+      )}
 
       {/* Personal Mind Card Story Modal */}
-      {results && (
+      {results && showMindCardModal && (
         <PersonalMindCardModal
           isOpen={showMindCardModal}
           onClose={() => setShowMindCardModal(false)}

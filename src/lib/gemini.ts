@@ -16,32 +16,42 @@ interface CallGeminiOptions {
   logPrefix?: string;
 }
 
-const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
 const FALLBACK_GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
   'gemini-3.1-flash-lite',
-  'gemini-3-flash-preview',
-  'gemini-flash-lite-latest'
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview'
 ];
+
+export interface GeminiCallResult {
+  text: string | null;
+  model: string | null;
+  errorStatus?: number;
+  errorReason?: string;
+}
 
 /**
  * Calls Gemini generateContent with automatic fallback across supported models
- * if the configured GEMINI_MODEL is retired, unavailable, or returns an error.
+ * and returns structured metadata including error status on failure.
  */
-export async function generateGeminiText({
+export async function generateGeminiResult({
   apiKey,
   systemPrompt,
   contents,
-  temperature = 0.2,
-  maxOutputTokens = 2048,
+  temperature = 0.45,
+  maxOutputTokens = 1024,
   logPrefix = '[Gemini]'
-}: CallGeminiOptions): Promise<string | null> {
+}: CallGeminiOptions): Promise<GeminiCallResult> {
   const configuredModel = (process.env.GEMINI_MODEL || '').trim();
   const candidates = Array.from(
     new Set(
       [configuredModel || DEFAULT_GEMINI_MODEL, ...FALLBACK_GEMINI_MODELS].filter(Boolean)
     )
   );
+
+  let lastStatus: number | undefined;
+  let lastReason = 'No Gemini response returned';
 
   for (const targetModel of candidates) {
     try {
@@ -50,6 +60,7 @@ export async function generateGeminiText({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000),
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents,
@@ -62,7 +73,9 @@ export async function generateGeminiText({
       );
 
       if (!response.ok) {
+        lastStatus = response.status;
         const errBody = await response.text().catch(() => '');
+        lastReason = errBody.slice(0, 200) || `HTTP ${response.status}`;
         console.warn(`${logPrefix} Model ${targetModel} failed (${response.status}):`, errBody.slice(0, 300));
         continue;
       }
@@ -73,12 +86,19 @@ export async function generateGeminiText({
         (p) => typeof p.text === 'string' && p.text.trim().length > 0
       );
       if (textPart?.text) {
-        return textPart.text;
+        return { text: textPart.text, model: targetModel };
       }
-    } catch (err) {
+      lastReason = 'Empty candidate response from Gemini';
+    } catch (err: any) {
+      lastReason = err?.name === 'TimeoutError' ? 'Gemini request timed out' : err?.message || 'Network error';
       console.warn(`${logPrefix} Model ${targetModel} threw error:`, err);
     }
   }
 
-  return null;
+  return { text: null, model: null, errorStatus: lastStatus, errorReason: lastReason };
+}
+
+export async function generateGeminiText(options: CallGeminiOptions): Promise<string | null> {
+  const res = await generateGeminiResult(options);
+  return res.text;
 }

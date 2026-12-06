@@ -21,7 +21,6 @@ import {
 import { AssessmentDefinition, DimensionResult } from '@/data/assessments/types';
 import {
   KNOWLEDGE_BASE,
-  queryAssessmentKnowledge,
   RetrievedCitationChunk
 } from '@/data/assessments/knowledgeBase';
 import { useTranslation } from '@/i18n/I18nContext';
@@ -50,6 +49,8 @@ interface NotebookMessage {
   citations?: RetrievedCitationChunk[];
   clinics?: ClinicItem[];
   safetyTier?: string;
+  isAiGenerated?: boolean;
+  errorRetryQuestion?: string;
   timestamp: string;
 }
 
@@ -340,7 +341,6 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
     isPlus,
     remainingAiQuestions,
     maxFreeAiQuestions,
-    useAiQuestion,
     syncUsageFromServer
   } = useAnonymous();
   const isVi = locale === 'vi';
@@ -354,15 +354,15 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
   );
 
   const initialWelcomeText = isVi
-    ? `Xin chào! Tôi là **Trợ lý Nghiên cứu PsyQuizz** đồng hành cùng bài đánh giá **${assessment.name}**.\n\nTôi truy xuất trực tiếp từ kho tài liệu khoa học chuẩn hóa (${kb.canonicalSource}). Bạn có thể chọn câu hỏi gợi ý bên dưới hoặc nhập thắc mắc của riêng bạn.`
-    : `Hello! I am your **PsyQuizz Research Companion** for **${assessment.name}**.\n\nI retrieve directly from curated scientific literature (${kb.canonicalSource}). Choose a tailored prompt below or ask your own question.`;
+    ? `Xin chào! Tôi là **Trợ lý Nghiên cứu PsyQuizz AI** đồng hành cùng bài đánh giá **${assessment.name}**.\n\nTôi hỗ trợ giải thích kết quả, trả lời câu hỏi tiếp nối theo ngữ cảnh và đối chiếu tài liệu khoa học chuẩn hóa khi cần. Bạn có thể chọn gợi ý bên dưới hoặc đặt câu hỏi tự nhiên.`
+    : `Hello! I am **PsyQuizz AI**, your psychological research assistant for **${assessment.name}**.\n\nI can explain your scores, answer natural follow-up questions, and ground claims in peer-reviewed literature when relevant. Choose a starter below or ask anything.`;
 
   const [messages, setMessages] = useState<NotebookMessage[]>([
     {
       id: 'welcome',
       sender: 'assistant',
       text: initialWelcomeText,
-      source: kb.canonicalSource,
+      source: 'PsyQuizz AI',
       citation: kb.academicCitation,
       timestamp: isVi ? 'Vừa xong' : 'Just now'
     }
@@ -385,7 +385,7 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
     }
   }, [messages, isLoading, activeTab]);
 
-  const handleSendMessage = async (textToSend?: string) => {
+  const handleSendMessage = async (textToSend?: string, isRetry = false) => {
     const text = (textToSend || inputText).trim();
     if (!text || isLoading || crisisTriggered) return;
 
@@ -394,16 +394,26 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
       return;
     }
 
-    const userMessage: NotebookMessage = {
-      id: `user-${Date.now()}`,
-      sender: 'user',
-      text,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
+    if (!isRetry) {
+      const userMessage: NotebookMessage = {
+        id: `user-${Date.now()}`,
+        sender: 'user',
+        text,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      setMessages((prev) => [...prev, userMessage]);
+    } else {
+      setMessages((prev) => prev.filter((m) => !m.errorRetryQuestion));
+    }
 
-    setMessages((prev) => [...prev, userMessage]);
     if (!textToSend) setInputText('');
     setIsLoading(true);
+
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const cleanHistory = messages
+      .filter((m) => m.id !== 'welcome' && !m.errorRetryQuestion)
+      .slice(-8)
+      .map((m) => ({ role: m.sender, content: m.text }));
 
     try {
       const res = await fetch('/api/notebook', {
@@ -412,24 +422,60 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
         body: JSON.stringify({
           assessmentId: assessment.id,
           question: text,
-          userResultsSummary: resultsSummary || assessment.subtitle,
-          history: messages.slice(-6).map((m) => ({ role: m.sender, content: m.text })),
+          userResultsSummary: resultsSummary || '',
+          history: cleanHistory,
           locale,
-          anonymousKey
+          anonymousKey,
+          requestId
         })
       });
 
+      const data = await res.json().catch(() => ({}));
+
       if (res.status === 402) {
         syncUsageFromServer(0, false);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `quota-${Date.now()}`,
+            sender: 'assistant',
+            text:
+              data?.message ||
+              (isVi
+                ? 'Bạn đã sử dụng hết 3 lượt hỏi AI miễn phí. Vui lòng nâng cấp **PsyQuizz Plus** để tiếp tục.'
+                : 'You have used all 3 free AI queries. Upgrade to **PsyQuizz Plus** to continue.'),
+            source: 'PsyQuizz Quota',
+            isAiGenerated: false,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }
+        ]);
         setShowUpgradeModal(true);
         return;
       }
 
       if (!res.ok) {
-        throw new Error('Failed to fetch response');
+        const errMsg =
+          data?.message ||
+          (isVi
+            ? 'Trợ lý AI hiện đang gặp sự cố kết nối. Lượt hỏi của bạn không bị trừ — vui lòng bấm Thử lại.'
+            : 'The AI assistant is temporarily unavailable. Your query turn was not deducted — please retry.');
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            sender: 'assistant',
+            text: errMsg,
+            source: 'PsyQuizz AI Status',
+            isAiGenerated: false,
+            errorRetryQuestion: data?.retryable !== false ? text : undefined,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }
+        ]);
+        if (data?.remaining !== undefined) {
+          syncUsageFromServer(data.remaining, data.isPlus);
+        }
+        return;
       }
-
-      const data = await res.json();
 
       // Handle 3-Tier Clinical Safety Filter responses WITHOUT deducting quota
       if (data.crisis) {
@@ -437,10 +483,9 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
         if (Array.isArray(data.hotlines)) {
           setCrisisHotlines(data.hotlines);
         }
-      } else if (data.safetyTier === 'safe' || data.safetyTier === undefined) {
-        useAiQuestion();
       }
 
+      // Authoritatively sync remaining quota from server ONLY when server reports it
       if (data.remaining !== undefined || typeof data.isPlus === 'boolean') {
         syncUsageFromServer(data.remaining ?? null, data.isPlus);
       }
@@ -449,28 +494,32 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
         id: `assistant-${Date.now()}`,
         sender: 'assistant',
         text: data.answer,
-        source: data.source,
+        source: data.source || (data.isAiGenerated ? 'PsyQuizz AI' : 'PsyQuizz Assessment Info'),
         citation: data.citation,
         citations: Array.isArray(data.citations) ? data.citations : [],
         clinics: Array.isArray(data.clinics) ? data.clinics : [],
         safetyTier: data.safetyTier,
+        isAiGenerated: Boolean(data.isAiGenerated),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err) {
-      console.warn('API fetch error, using local fallback:', err);
-      useAiQuestion();
-      const fallbackResult = queryAssessmentKnowledge(assessment.id, text, resultsSummary, locale);
-      const assistantMessage: NotebookMessage = {
-        id: `assistant-${Date.now()}`,
-        sender: 'assistant',
-        text: fallbackResult.answer,
-        source: fallbackResult.source,
-        citation: fallbackResult.citation,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
+      console.warn('API fetch error:', err);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          sender: 'assistant',
+          text: isVi
+            ? 'Mất kết nối tới máy chủ AI. Lượt hỏi của bạn chưa bị trừ — vui lòng kiểm tra mạng và bấm Thử lại.'
+            : 'Network error reaching the AI server. Your query turn was not deducted — please check your connection and retry.',
+          source: 'PsyQuizz AI Status',
+          isAiGenerated: false,
+          errorRetryQuestion: text,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
     } finally {
       setIsLoading(false);
     }
@@ -614,6 +663,20 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
                       }`}
                     >
                       <FormattedMessageText content={msg.text} />
+
+                      {/* Retry action when AI request fails without deducting quota */}
+                      {msg.errorRetryQuestion && (
+                        <div className="mt-3 pt-2.5 border-t border-white/10">
+                          <button
+                            type="button"
+                            disabled={isLoading}
+                            onClick={() => handleSendMessage(msg.errorRetryQuestion, true)}
+                            className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            {isVi ? 'Thử lại' : 'Retry'}
+                          </button>
+                        </div>
+                      )}
 
                       {/* Clinic referral buttons for medical boundary */}
                       {msg.clinics && msg.clinics.length > 0 && (
@@ -915,10 +978,12 @@ export function PsyQuizzNotebook({ assessment, resultsSummary, scores }: PsyQuiz
       )}
 
       {/* ================= MODAL: PSYQUIZZ PLUS UPGRADE ================= */}
-      <PremiumUpgradeModal
-        isOpen={showUpgradeModal}
-        onClose={() => setShowUpgradeModal(false)}
-      />
+      {showUpgradeModal && (
+        <PremiumUpgradeModal
+          isOpen={showUpgradeModal}
+          onClose={() => setShowUpgradeModal(false)}
+        />
+      )}
     </div>
   );
 }

@@ -29,12 +29,23 @@ export default function Header({ onOpenTest, onLogoClick, logoHref = '/' }: Head
   const { isPlus } = useAnonymous();
 
   React.useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 20);
+    let rafId = 0;
+    const updateScrolled = () => {
+      rafId = 0;
+      const next = window.scrollY > 20;
+      setScrolled((prev) => (prev === next ? prev : next));
     };
-    handleScroll();
+    const handleScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateScrolled);
+      }
+    };
+    updateScrolled();
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleScroll);
+    };
   }, []);
 
   const handleLogoClick = (e: React.MouseEvent) => {
@@ -187,17 +198,21 @@ export default function Header({ onOpenTest, onLogoClick, logoHref = '/' }: Head
         </div>
       )}
 
-      {/* Reusable Premium Modal */}
-      <PremiumUpgradeModal 
-        isOpen={showUpgradeModal} 
-        onClose={() => setShowUpgradeModal(false)} 
-      />
+      {/* Reusable Premium Modal (only mounted & loaded when opened) */}
+      {showUpgradeModal && (
+        <PremiumUpgradeModal 
+          isOpen={showUpgradeModal} 
+          onClose={() => setShowUpgradeModal(false)} 
+        />
+      )}
 
-      {/* Reusable Assessment History Modal */}
-      <AssessmentHistoryModal
-        isOpen={showHistoryModal}
-        onClose={() => setShowHistoryModal(false)}
-      />
+      {/* Reusable Assessment History Modal (only mounted & loaded when opened) */}
+      {showHistoryModal && (
+        <AssessmentHistoryModal
+          isOpen={showHistoryModal}
+          onClose={() => setShowHistoryModal(false)}
+        />
+      )}
     </header>
   );
 }

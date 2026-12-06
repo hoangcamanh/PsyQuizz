@@ -132,12 +132,14 @@ export default function HomePage() {
       {/* Footer */}
       <Footer onOpenTest={handleOpenTest} />
 
-      {/* Reusable Pre-Test Modal */}
-      <AssessmentModal
-        isOpen={assessmentModalOpen}
-        assessment={selectedAssessment}
-        onClose={() => setAssessmentModalOpen(false)}
-      />
+      {/* Reusable Pre-Test Modal (only mounted & loaded when opened) */}
+      {assessmentModalOpen && (
+        <AssessmentModal
+          isOpen={assessmentModalOpen}
+          assessment={selectedAssessment}
+          onClose={() => setAssessmentModalOpen(false)}
+        />
+      )}
 
       {/* Floating Bottom Widgets */}
       <FloatingWidgets />

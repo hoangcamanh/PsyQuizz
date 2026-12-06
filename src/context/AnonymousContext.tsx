@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { trackLiveEvent } from '@/lib/realtimeAnalytics';
 
 interface AnonymousContextType {
@@ -53,39 +53,60 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
   const [isAdminUser, setIsAdminUser] = useState<boolean>(false);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
 
+  const anonymousKeyRef = useRef<string>('');
+  const accountInfoRef = useRef<{ username: string } | null>(null);
+  const aiQuestionsUsedRef = useRef<number>(0);
+  const isPlusRef = useRef<boolean>(false);
+  const inFlightVerifyRef = useRef<Map<string, Promise<boolean>>>(new Map());
+
+  anonymousKeyRef.current = anonymousKey;
+  accountInfoRef.current = accountInfo;
+  aiQuestionsUsedRef.current = aiQuestionsUsed;
+  isPlusRef.current = isPlus;
+
   /**
    * Authoritatively verifies Plus entitlement & free quota with the server / Cloud DB.
-   * Never relies on client-side localStorage to grant Plus access.
+   * Deduplicates concurrent requests and uses refs to avoid re-triggering startup effects.
    */
   const verifyEntitlement = useCallback(async (keyOverride?: string): Promise<boolean> => {
-    const targetKey = (keyOverride || anonymousKey || '').trim().toUpperCase();
+    const targetKey = (keyOverride || anonymousKeyRef.current || '').trim().toUpperCase();
     if (!targetKey || targetKey === 'PQ-LOADING') return false;
 
-    try {
-      const res = await fetch(`/api/webhook/payment?key=${encodeURIComponent(targetKey)}`, {
-        cache: 'no-store'
-      });
-      if (!res.ok) return false;
-      const data = await res.json();
+    const existingPromise = inFlightVerifyRef.current.get(targetKey);
+    if (existingPromise) return existingPromise;
 
-      const paid = Boolean(data?.paid);
-      setIsPlus(paid);
-
-      if (typeof data?.aiQuestionsUsed === 'number') {
-        const serverUsed = Math.max(0, data.aiQuestionsUsed);
-        setAiQuestionsUsed((prev) => {
-          const merged = Math.max(prev, serverUsed);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(`${AI_USAGE_PREFIX}${targetKey}`, String(merged));
-          }
-          return merged;
+    const promise = (async () => {
+      try {
+        const res = await fetch(`/api/webhook/payment?key=${encodeURIComponent(targetKey)}`, {
+          cache: 'no-store'
         });
+        if (!res.ok) return false;
+        const data = await res.json();
+
+        const paid = Boolean(data?.paid);
+        setIsPlus(paid);
+
+        if (typeof data?.aiQuestionsUsed === 'number') {
+          const serverUsed = Math.max(0, data.aiQuestionsUsed);
+          setAiQuestionsUsed((prev) => {
+            const merged = Math.max(prev, serverUsed);
+            if (merged !== prev && typeof window !== 'undefined') {
+              localStorage.setItem(`${AI_USAGE_PREFIX}${targetKey}`, String(merged));
+            }
+            return merged;
+          });
+        }
+        return paid;
+      } catch {
+        return false;
+      } finally {
+        inFlightVerifyRef.current.delete(targetKey);
       }
-      return paid;
-    } catch {
-      return false;
-    }
-  }, [anonymousKey]);
+    })();
+
+    inFlightVerifyRef.current.set(targetKey, promise);
+    return promise;
+  }, []);
 
   // Initialize or restore Anonymous Key on load
   useEffect(() => {
@@ -132,37 +153,37 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
   }, [verifyEntitlement]);
 
   // Optimistic local turn tracking (also enforced authoritatively on server in /api/notebook)
-  const useAiQuestion = (): boolean => {
+  const useAiQuestion = useCallback((): boolean => {
     trackLiveEvent('ai_question');
-    if (isPlus) return true;
+    if (isPlusRef.current) return true;
 
-    if (aiQuestionsUsed >= MAX_FREE_AI_QUESTIONS) {
+    if (aiQuestionsUsedRef.current >= MAX_FREE_AI_QUESTIONS) {
       return false;
     }
 
-    const nextUsage = aiQuestionsUsed + 1;
+    const nextUsage = aiQuestionsUsedRef.current + 1;
     setAiQuestionsUsed(nextUsage);
-    if (typeof window !== 'undefined' && anonymousKey) {
-      localStorage.setItem(`${AI_USAGE_PREFIX}${anonymousKey}`, nextUsage.toString());
+    if (typeof window !== 'undefined' && anonymousKeyRef.current) {
+      localStorage.setItem(`${AI_USAGE_PREFIX}${anonymousKeyRef.current}`, nextUsage.toString());
     }
     return true;
-  };
+  }, []);
 
-  const syncUsageFromServer = (remaining: number | null, serverIsPlus?: boolean) => {
+  const syncUsageFromServer = useCallback((remaining: number | null, serverIsPlus?: boolean) => {
     if (typeof serverIsPlus === 'boolean') {
       setIsPlus(serverIsPlus);
     }
     if (remaining !== null && typeof remaining === 'number') {
       const used = Math.max(0, MAX_FREE_AI_QUESTIONS - remaining);
       setAiQuestionsUsed(used);
-      if (typeof window !== 'undefined' && anonymousKey) {
-        localStorage.setItem(`${AI_USAGE_PREFIX}${anonymousKey}`, String(used));
+      if (typeof window !== 'undefined' && anonymousKeyRef.current) {
+        localStorage.setItem(`${AI_USAGE_PREFIX}${anonymousKeyRef.current}`, String(used));
       }
     }
-  };
+  }, []);
 
   // Restore key from another device or backup
-  const restoreKey = async (keyToRestore: string): Promise<boolean> => {
+  const restoreKey = useCallback(async (keyToRestore: string): Promise<boolean> => {
     let cleanKey = keyToRestore.trim().toUpperCase();
     const psyPrefixMatch = cleanKey.match(/^PSYQUIZZ[-_\s]+([A-Z0-9]{4})[-_\s]?([A-Z0-9]{4})$/);
     if (psyPrefixMatch) {
@@ -186,10 +207,10 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
 
     await verifyEntitlement(cleanKey);
     return true;
-  };
+  }, [verifyEntitlement]);
 
   // Bind username and password to this anonymous key in Cloud DB
-  const bindAccount = async (
+  const bindAccount = useCallback(async (
     username: string,
     password: string
   ): Promise<{ success: boolean; message: string }> => {
@@ -205,6 +226,7 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      const currentKey = anonymousKeyRef.current;
       const res = await fetch('/api/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -212,7 +234,7 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
           action: 'bind',
           username: cleanUser,
           password,
-          anonymousKey
+          anonymousKey: currentKey
         })
       });
       const data = await res.json();
@@ -221,17 +243,17 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (typeof window !== 'undefined') {
-        localStorage.setItem(`${KEY_TO_ACCOUNT_PREFIX}${anonymousKey}`, cleanUser);
+        localStorage.setItem(`${KEY_TO_ACCOUNT_PREFIX}${currentKey}`, cleanUser);
       }
       setAccountInfo({ username: cleanUser });
       return { success: true, message: data.message };
     } catch {
       return { success: false, message: 'Lỗi kết nối máy chủ.' };
     }
-  };
+  }, []);
 
   // Login with username and password (Cloud DB for users, Server PIN check for Admin)
-  const loginWithAccount = async (
+  const loginWithAccount = useCallback(async (
     username: string,
     password: string
   ): Promise<{ success: boolean; message: string; isAdmin?: boolean }> => {
@@ -293,17 +315,17 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
     } catch {
       return { success: false, message: 'Lỗi kết nối máy chủ.' };
     }
-  };
+  }, []);
 
-  const logoutAdmin = () => {
+  const logoutAdmin = useCallback(() => {
     if (typeof window !== 'undefined') {
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
       sessionStorage.removeItem(ADMIN_TOKEN_KEY);
       setIsAdminUser(false);
     }
-  };
+  }, []);
 
-  const logoutAccount = () => {
+  const logoutAccount = useCallback(() => {
     setAccountInfo(null);
     if (typeof window !== 'undefined') {
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
@@ -315,14 +337,16 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
       setIsPlus(false);
       setAiQuestionsUsed(0);
     }
-  };
+  }, []);
 
   // Unlink account from Cloud DB & browser (requires password confirmation)
-  const unlinkAccount = async (password: string): Promise<{ success: boolean; message?: string }> => {
-    if (typeof window === 'undefined' || !accountInfo) {
+  const unlinkAccount = useCallback(async (password: string): Promise<{ success: boolean; message?: string }> => {
+    const curAccount = accountInfoRef.current;
+    const curKey = anonymousKeyRef.current;
+    if (typeof window === 'undefined' || !curAccount) {
       return { success: false, message: 'Không có tài khoản đang liên kết.' };
     }
-    const cleanUser = accountInfo.username.trim().toLowerCase();
+    const cleanUser = curAccount.username.trim().toLowerCase();
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -331,40 +355,43 @@ export function AnonymousProvider({ children }: { children: React.ReactNode }) {
           action: 'unlink',
           username: cleanUser,
           password,
-          anonymousKey
+          anonymousKey: curKey
         })
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
         return { success: false, message: data?.message || 'Xác thực mật khẩu thất bại.' };
       }
-      localStorage.removeItem(`${KEY_TO_ACCOUNT_PREFIX}${anonymousKey}`);
+      localStorage.removeItem(`${KEY_TO_ACCOUNT_PREFIX}${curKey}`);
       setAccountInfo(null);
       return { success: true };
     } catch {
       return { success: false, message: 'Lỗi kết nối máy chủ.' };
     }
-  };
+  }, []);
 
   // Export Key as a downloadable text backup file
-  const exportKeyText = () => {
-    if (typeof window === 'undefined' || !anonymousKey) return;
-    const transferCode = `PsyQuizz ${anonymousKey.replace(/^PQ-/, '')}`;
+  const exportKeyText = useCallback(() => {
+    const curKey = anonymousKeyRef.current;
+    const curAccount = accountInfoRef.current;
+    const curPlus = isPlusRef.current;
+    if (typeof window === 'undefined' || !curKey) return;
+    const transferCode = `PsyQuizz ${curKey.replace(/^PQ-/, '')}`;
     const content = `=====================================================
 PSYQUIZZ ANONYMOUS PRIVATE IDENTITY KEY
 =====================================================
-Your Secret Anonymous Key: ${anonymousKey}
+Your Secret Anonymous Key: ${curKey}
 Bank Transfer Memo Syntax: ${transferCode}
-Linked Account: ${accountInfo?.username ? `@${accountInfo.username}` : 'None (Pure Anonymous)'}
+Linked Account: ${curAccount?.username ? `@${curAccount.username}` : 'None (Pure Anonymous)'}
 Created on: ${new Date().toLocaleString()}
-Status: ${isPlus ? 'PsyQuizz Plus (Active)' : 'Free Tier'}
+Status: ${curPlus ? 'PsyQuizz Plus (Active)' : 'Free Tier'}
 
 HOW TO RESTORE YOUR SESSION:
 1. Open PsyQuizz: ${window.location.origin}
 2. Click on the Anonymous ID pill in the top header.
-3. Paste this key (${anonymousKey}) or login with your linked username.
+3. Paste this key (${curKey}) or login with your linked username.
 Or simply use this instant recovery link:
-${window.location.origin}/?key=${anonymousKey}
+${window.location.origin}/?key=${curKey}
 
 KEEP THIS KEY SAFE. This key is your cryptographic identity on PsyQuizz.
 =====================================================`;
@@ -373,15 +400,15 @@ KEEP THIS KEY SAFE. This key is your cryptographic identity on PsyQuizz.
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `PsyQuizz-Key-${anonymousKey}.txt`;
+    link.download = `PsyQuizz-Key-${curKey}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  };
+  }, []);
 
   // 1-Click Full Session Purge: wipes key, history, drafts, notes, and issues a clean session
-  const purgeAllSessionData = () => {
+  const purgeAllSessionData = useCallback(() => {
     setAccountInfo(null);
     setIsPlus(false);
     setAiQuestionsUsed(0);
@@ -413,43 +440,65 @@ KEEP THIS KEY SAFE. This key is your cryptographic identity on PsyQuizz.
       setAnonymousKey(freshKey);
       window.dispatchEvent(new CustomEvent('psyquizz_history_updated'));
     }
-  };
+  }, []);
 
   // Reset local quota cache (only used for dev testing)
-  const resetQuotaForTesting = () => {
+  const resetQuotaForTesting = useCallback(() => {
     setAiQuestionsUsed(0);
-    if (typeof window !== 'undefined' && anonymousKey) {
-      localStorage.removeItem(`${AI_USAGE_PREFIX}${anonymousKey}`);
+    if (typeof window !== 'undefined' && anonymousKeyRef.current) {
+      localStorage.removeItem(`${AI_USAGE_PREFIX}${anonymousKeyRef.current}`);
     }
-  };
+  }, []);
 
   const remainingAiQuestions = isPlus
     ? Infinity
     : Math.max(0, MAX_FREE_AI_QUESTIONS - aiQuestionsUsed);
 
+  const contextValue = useMemo(
+    () => ({
+      anonymousKey: isLoaded ? anonymousKey : 'PQ-LOADING',
+      isPlus,
+      remainingAiQuestions,
+      maxFreeAiQuestions: MAX_FREE_AI_QUESTIONS,
+      accountInfo,
+      isAdminUser,
+      useAiQuestion,
+      syncUsageFromServer,
+      verifyEntitlement,
+      restoreKey,
+      exportKeyText,
+      resetQuotaForTesting,
+      bindAccount,
+      loginWithAccount,
+      logoutAdmin,
+      logoutAccount,
+      unlinkAccount,
+      purgeAllSessionData
+    }),
+    [
+      isLoaded,
+      anonymousKey,
+      isPlus,
+      remainingAiQuestions,
+      accountInfo,
+      isAdminUser,
+      useAiQuestion,
+      syncUsageFromServer,
+      verifyEntitlement,
+      restoreKey,
+      exportKeyText,
+      resetQuotaForTesting,
+      bindAccount,
+      loginWithAccount,
+      logoutAdmin,
+      logoutAccount,
+      unlinkAccount,
+      purgeAllSessionData
+    ]
+  );
+
   return (
-    <AnonymousContext.Provider
-      value={{
-        anonymousKey: isLoaded ? anonymousKey : 'PQ-LOADING',
-        isPlus,
-        remainingAiQuestions,
-        maxFreeAiQuestions: MAX_FREE_AI_QUESTIONS,
-        accountInfo,
-        isAdminUser,
-        useAiQuestion,
-        syncUsageFromServer,
-        verifyEntitlement,
-        restoreKey,
-        exportKeyText,
-        resetQuotaForTesting,
-        bindAccount,
-        loginWithAccount,
-        logoutAdmin,
-        logoutAccount,
-        unlinkAccount,
-        purgeAllSessionData
-      }}
-    >
+    <AnonymousContext.Provider value={contextValue}>
       {children}
     </AnonymousContext.Provider>
   );

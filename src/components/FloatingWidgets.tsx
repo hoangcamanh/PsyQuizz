@@ -10,11 +10,23 @@ export default function FloatingWidgets() {
   const [showCrisisModal, setShowCrisisModal] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setShowScrollTop(window.scrollY > 400);
+    let rafId = 0;
+    const updateScrollTop = () => {
+      rafId = 0;
+      const next = window.scrollY > 400;
+      setShowScrollTop((prev) => (prev === next ? prev : next));
     };
+    const handleScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateScrollTop);
+      }
+    };
+    updateScrollTop();
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleScroll);
+    };
   }, []);
 
   const scrollToTop = () => {
