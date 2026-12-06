@@ -44,10 +44,10 @@ export default function Header({ onOpenTest, onLogoClick, logoHref = '/' }: Head
 
   return (
     <header
-      className={`sticky top-0 z-50 w-full transition-all duration-300 ${
+      className={`sticky top-0 z-50 w-full transition-[background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         scrolled
-          ? 'bg-[#080314]/90 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/40'
-          : 'bg-[#080314]/30 backdrop-blur-sm border-b border-transparent'
+          ? 'bg-[#080314]/92 backdrop-blur-md border-b border-white/10 shadow-lg shadow-black/40'
+          : 'bg-[#080314]/30 border-b border-transparent'
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-24 sm:h-[96px] flex items-center justify-between">

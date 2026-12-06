@@ -13,7 +13,7 @@ export default function FloatingWidgets() {
     const handleScroll = () => {
       setShowScrollTop(window.scrollY > 400);
     };
-    window.addEventListener('scroll', handleScroll);
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
@@ -32,7 +32,7 @@ export default function FloatingWidgets() {
           aria-label={t('common.floatingWidgets.supportAria')}
         >
           <HeartHandshake className="w-6 h-6 sm:w-7 sm:h-7 text-purple-100 group-hover:text-white transition-colors" />
-          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-brand-teal border-2 border-[#080314] animate-ping" />
+          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-brand-teal border-2 border-[#080314] motion-safe:animate-ping" />
           <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-brand-teal border-2 border-[#080314]" />
         </button>
       </div>

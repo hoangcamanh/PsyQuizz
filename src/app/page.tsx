@@ -69,15 +69,21 @@ export default function HomePage() {
 
         {/* Continuous Pastel Gradient Container for Assessments (1) and Explore World (2) */}
         <div
-          className="relative z-20 overflow-hidden"
+          className="relative z-20 overflow-hidden deferred-section"
           style={{
             background:
               'linear-gradient(135deg, #c7c0ff 0%, #e2dfff 20%, #ffffff 50%, #fcd6ed 80%, #f6aada 100%)',
           }}
         >
-          {/* Subtle ambient light glows */}
-          <div className="absolute top-0 left-0 w-96 h-96 bg-indigo-300/30 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute top-1/2 right-0 w-96 h-96 bg-pink-300/35 rounded-full blur-3xl pointer-events-none" />
+          {/* Subtle ambient light glows using zero-blur radial gradients */}
+          <div
+            className="absolute top-0 left-0 w-96 h-96 rounded-full pointer-events-none"
+            style={{ background: 'radial-gradient(circle, rgba(165, 180, 252, 0.32) 0%, rgba(165, 180, 252, 0) 70%)' }}
+          />
+          <div
+            className="absolute top-1/2 right-0 w-96 h-96 rounded-full pointer-events-none"
+            style={{ background: 'radial-gradient(circle, rgba(249, 168, 212, 0.35) 0%, rgba(249, 168, 212, 0) 70%)' }}
+          />
 
           {/* Section (1): Core Psychological Assessments */}
           {dassReminderDays !== null && (

@@ -75,15 +75,18 @@ export default function TechnologySection() {
   ];
 
   return (
-    <section id="technology" className="pt-32 sm:pt-40 lg:pt-48 pb-32 sm:pb-40 lg:pb-48 px-4 sm:px-6 lg:px-8 relative z-20 bg-[#060210]">
+    <section id="technology" className="deferred-section pt-24 sm:pt-36 lg:pt-44 pb-24 sm:pb-36 lg:pb-44 px-4 sm:px-6 lg:px-8 relative z-20 bg-[#060210]">
       
-      {/* Subtle Purple Ambient Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[400px] bg-purple-950/30 rounded-full blur-[140px] pointer-events-none" />
+      {/* Subtle Purple Ambient Glow using zero-blur radial gradient */}
+      <div
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[720px] h-[420px] rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(88, 28, 135, 0.28) 0%, rgba(88, 28, 135, 0) 70%)' }}
+      />
 
       <div className="max-w-7xl mx-auto relative z-10">
         
         {/* Title & Subtitle */}
-        <div className="text-center max-w-2xl mx-auto space-y-4 mb-20 sm:mb-24">
+        <div className="text-center max-w-2xl mx-auto space-y-4 mb-14 sm:mb-20">
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white glow-text">
             {t('landing.technology.heading')}
           </h2>
@@ -93,15 +96,15 @@ export default function TechnologySection() {
         </div>
 
         {/* 3 Large Cards with Perfectly Aligned Titles and Details */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-10">
           {cards.map((card, idx) => (
             <motion.div
               key={card.id}
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6, delay: idx * 0.15 }}
-              className={`rounded-[32px] p-8 sm:p-12 bg-[#0c051a]/90 backdrop-blur-2xl border ${card.borderColor} transition-all duration-500 hover:-translate-y-2 ${card.glowColor} flex flex-col items-center text-center min-h-[400px] sm:min-h-[450px] justify-center group`}
+              viewport={{ once: true, margin: '-40px' }}
+              transition={{ duration: 0.45, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+              className={`rounded-[28px] sm:rounded-[32px] p-7 sm:p-10 lg:p-12 bg-[#0c051a]/95 backdrop-blur-sm border ${card.borderColor} transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 ${card.glowColor} flex flex-col items-center text-center min-h-[300px] sm:min-h-[390px] lg:min-h-[440px] justify-center group`}
             >
               {/* Element Icon */}
               <div className="flex items-center justify-center mb-5">

@@ -65,13 +65,23 @@ body {
 }
 
 .glass-panel-hover {
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.35s ease;
 }
 .glass-panel-hover:hover {
   background: rgba(22, 10, 50, 0.85);
   border-color: rgba(168, 85, 247, 0.4);
   box-shadow: 0 10px 35px -10px rgba(103, 75, 190, 0.4);
   transform: translateY(-4px);
+}
+
+/* Defer layout/paint work for heavy below-the-fold sections */
+.deferred-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 720px;
 }
 
 .glow-text {
@@ -144,31 +154,36 @@ body {
 }
 
 .hero-track-star {
-  animation-iteration-count: infinite;
-  animation-name: trackStarTwinkle;
-  animation-timing-function: ease-in-out;
+  opacity: 0.75;
   transform-box: fill-box;
   transform-origin: 50% 50%;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .hero-track-star {
+    animation-iteration-count: infinite;
+    animation-name: trackStarTwinkle;
+    animation-timing-function: ease-in-out;
+  }
+}
+
 .hero-track-star--blue path {
   fill: #a5b4fc;
-  filter: drop-shadow(0 0 4px #a5b4fc) drop-shadow(0 0 12px #6366f1);
+  filter: drop-shadow(0 0 6px #6366f1);
 }
 
 .hero-track-star--purple path {
   fill: #e9d5ff;
-  filter: drop-shadow(0 0 4px #e9d5ff) drop-shadow(0 0 12px #c084fc);
+  filter: drop-shadow(0 0 6px #c084fc);
 }
 
 .hero-track-star--pink path {
   fill: #fbcfe8;
-  filter: drop-shadow(0 0 4px #fbcfe8) drop-shadow(0 0 12px #ec4899);
+  filter: drop-shadow(0 0 6px #ec4899);
 }
 
 .hero-bubble-wrap {
   align-items: center;
-  animation: orbitTravel 42s linear infinite;
   display: flex;
   flex-direction: column;
   font-family: 'Libre Franklin', sans-serif !important;
@@ -185,6 +200,12 @@ body {
   z-index: 5;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .hero-bubble-wrap {
+    animation: orbitTravel 42s linear infinite;
+  }
+}
+
 .hero-bubble {
   display: block;
   height: 112px;
@@ -193,10 +214,8 @@ body {
 }
 
 .hero-bubble-glow {
-  animation: bubbleGlowPulse 3.2s ease-in-out infinite;
   background: radial-gradient(circle, var(--bubble-color) 0%, rgba(0, 0, 0, 0) 68%);
   border-radius: 50%;
-  filter: blur(20px);
   inset: -45%;
   opacity: 0.65;
   pointer-events: none;
@@ -204,10 +223,14 @@ body {
   z-index: 0;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .hero-bubble-glow {
+    animation: bubbleGlowPulse 3.6s ease-in-out infinite;
+  }
+}
+
 .hero-bubble-glass {
   align-items: center;
-  backdrop-filter: blur(3px) saturate(1.4);
-  -webkit-backdrop-filter: blur(3px) saturate(1.4);
   background: radial-gradient(circle at 26% 15%, #fff 0%, rgba(255, 255, 255, 0.95) 3%, rgba(255, 255, 255, 0) 8%),
               radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.3) 12%, rgba(255, 255, 255, 0.08) 22%, rgba(255, 255, 255, 0) 36%),
               radial-gradient(circle at 78% 82%, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 32%),
@@ -224,7 +247,7 @@ body {
   justify-content: center;
   overflow: hidden;
   position: relative;
-  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
   width: 100%;
   z-index: 1;
 }
@@ -276,12 +299,12 @@ body {
 
 @keyframes trackStarTwinkle {
   0%, 100% {
-    filter: brightness(0.8);
-    opacity: 0.3;
+    opacity: 0.35;
+    transform: scale(0.88);
   }
   50% {
-    filter: brightness(1.7);
     opacity: 1;
+    transform: scale(1.12);
   }
 }
 

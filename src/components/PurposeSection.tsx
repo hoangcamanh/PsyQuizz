@@ -58,11 +58,11 @@ export default function PurposeSection({
 
       {/* Giant Luminous White Container Card for Core Psychological Assessments */}
       <motion.div
-        initial={{ opacity: 0, y: 35 }}
+        initial={{ opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.8 }}
-        className="max-w-6xl mx-auto rounded-[36px] sm:rounded-[44px] md:rounded-[52px] bg-white/95 sm:bg-white/90 backdrop-blur-2xl text-[#242730] p-8 sm:p-14 lg:p-16 py-12 sm:py-16 lg:py-20 shadow-[0_25px_70px_-15px_rgba(103,75,190,0.15)] border border-white/80 relative z-10"
+        viewport={{ once: true, margin: '-60px' }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        className="max-w-6xl mx-auto rounded-[28px] sm:rounded-[44px] md:rounded-[52px] bg-white/95 backdrop-blur-sm text-[#242730] p-6 sm:p-12 lg:p-16 py-10 sm:py-16 lg:py-20 shadow-[0_20px_60px_-15px_rgba(103,75,190,0.14)] border border-white/80 relative z-10"
       >
         {/* Title & Subtitle: Ample padding ensuring descenders like 'g' are fully rendered */}
         <div className="text-center max-w-4xl mx-auto space-y-4 mb-12 sm:mb-16">
@@ -83,12 +83,12 @@ export default function PurposeSection({
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: idx * 0.1 }}
+              transition={{ duration: 0.4, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-col items-center text-center group cursor-pointer h-full justify-between"
               onClick={() => onSelectAssessment(item.assessment)}
             >
               {/* 1. Element Icon Container */}
-              <div className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 flex items-center justify-center mb-3 transition-transform duration-300 group-hover:scale-110">
+              <div className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 flex items-center justify-center mb-3 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105">
                 <Image
                   src={item.iconSrc}
                   alt={item.alt}

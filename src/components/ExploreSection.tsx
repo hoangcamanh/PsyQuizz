@@ -17,8 +17,8 @@ export default function ExploreSection() {
           alt="Explore the World Within You Globe Dome"
           width={1440}
           height={430}
-          className="w-full h-auto object-contain max-w-[1440px] min-w-[900px] lg:min-w-full mx-auto"
-          priority
+          loading="lazy"
+          className="w-[130%] sm:w-full h-auto object-contain max-w-[1440px] mx-auto"
         />
       </div>
 

@@ -57,41 +57,50 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
       {/* Dark gradient overlay layer */}
       <div className="absolute inset-0 pointer-events-none z-[1] bg-gradient-to-b from-black/40 via-black/20 to-black/45" />
 
-      {/* Ambient background glows for deep cosmic colorful atmosphere */}
+      {/* Ambient background glows using zero-blur radial gradients for 60fps compositing */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-[2]">
-        <div className="absolute -top-40 -left-40 w-[650px] h-[650px] bg-purple-600/30 rounded-full blur-[140px] animate-pulse" style={{ animationDuration: '8s' }} />
-        <div className="absolute top-1/4 -right-40 w-[600px] h-[600px] bg-pink-500/25 rounded-full blur-[130px] animate-pulse" style={{ animationDuration: '6s' }} />
-        <div className="absolute -bottom-20 left-1/4 w-[550px] h-[550px] bg-blue-600/25 rounded-full blur-[140px]" />
+        <div
+          className="absolute -top-40 -left-40 w-[680px] h-[680px] rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(147, 51, 234, 0.28) 0%, rgba(147, 51, 234, 0) 68%)' }}
+        />
+        <div
+          className="absolute top-1/4 -right-40 w-[640px] h-[640px] rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(236, 72, 153, 0.22) 0%, rgba(236, 72, 153, 0) 68%)' }}
+        />
+        <div
+          className="absolute -bottom-20 left-1/4 w-[600px] h-[600px] rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(37, 99, 235, 0.22) 0%, rgba(37, 99, 235, 0) 68%)' }}
+        />
       </div>
 
-      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center relative z-10">
+      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-8 items-center relative z-10">
         
         {/* Left Column: Headlines & Call to Action */}
         <motion.div
-          initial={{ opacity: 0, x: -40 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, ease: 'easeOut' }}
-          className="lg:col-span-7 text-left space-y-5 sm:space-y-6"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className="lg:col-span-7 text-left space-y-4 sm:space-y-6"
         >
           {/* Main Headline */}
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15]">
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15]">
             {t('landing.hero.titleLine1')}
             <br />
             {t('landing.hero.titleLine2')}
           </h1>
 
           {/* Subheadline */}
-          <h2 className="text-xl sm:text-2xl font-semibold text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-300 to-teal-200">
+          <h2 className="text-lg sm:text-2xl font-semibold text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-300 to-teal-200">
             {t('landing.hero.subtitle')}
           </h2>
 
           {/* Description Paragraph */}
-          <p className="text-base sm:text-lg text-gray-300 max-w-xl font-normal leading-relaxed">
+          <p className="text-sm sm:text-lg text-gray-300 max-w-xl font-normal leading-relaxed">
             {t('landing.hero.description')}
           </p>
 
           {/* Primary Action Button */}
-          <div className="pt-3">
+          <div className="pt-2 sm:pt-3">
             <button
               onClick={() => {
                 if (onExploreMore) {
@@ -100,7 +109,7 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
                   document.getElementById('assessments')?.scrollIntoView({ behavior: 'smooth' });
                 }
               }}
-              className="px-8 py-3.5 rounded-2xl border-2 border-purple-500/70 hover:border-purple-400 text-white font-semibold text-base bg-[#0f0724]/80 hover:bg-[#1a0c3b] shadow-[0_0_30px_rgba(168,85,247,0.35)] hover:shadow-[0_0_45px_rgba(168,85,247,0.6)] transition-all duration-300 active:scale-95"
+              className="px-7 sm:px-8 py-3 sm:py-3.5 rounded-2xl border-2 border-purple-500/70 hover:border-purple-400 text-white font-semibold text-sm sm:text-base bg-[#0f0724]/85 hover:bg-[#1a0c3b] shadow-[0_0_24px_rgba(168,85,247,0.3)] hover:shadow-[0_0_38px_rgba(168,85,247,0.55)] transition-[transform,border-color,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-95 cursor-pointer"
             >
               {t('landing.hero.cta')}
             </button>
@@ -109,10 +118,10 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
 
         {/* Right Column: Exact Sparklingtech 3D Orbit & Traveling Glass Bubbles */}
         <motion.div
-          initial={{ opacity: 0, scale: 0.85 }}
+          initial={{ opacity: 0, scale: 0.94 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 1, ease: 'easeOut', delay: 0.2 }}
-          className="lg:col-span-5 flex items-center justify-center relative min-h-[380px] sm:min-h-[460px]"
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.1 }}
+          className="lg:col-span-5 flex items-center justify-center relative min-h-[260px] sm:min-h-[380px] lg:min-h-[440px]"
         >
           <div className="hero-orbit">
             <div className="hero-orbit-scaler">

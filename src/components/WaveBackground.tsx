@@ -58,7 +58,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     mouseUv.y *= -1.0;
   }
 
-  vec3 col = vec3(0.0);
+  vec3 col = vec3(0.0314, 0.0118, 0.0784);
+  bool applyBend = interactive && bendInfluence > 0.002;
 
   // 1. Bottom Wave Stream (Vibrant Violet to Pink)
   for (int i = 0; i < 7; ++i) {
@@ -73,7 +74,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       1.5 + 0.18 * fi,
       baseUv,
       mouseUv,
-      interactive
+      applyBend
     );
     col += lineCol * w * 0.38;
   }
@@ -91,7 +92,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       2.0 + 0.14 * fi,
       baseUv,
       mouseUv,
-      interactive
+      applyBend
     );
     col += lineCol * w * 0.45;
   }
@@ -110,7 +111,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       1.0 + 0.16 * fi,
       baseUv,
       mouseUv,
-      interactive
+      applyBend
     );
     col += lineCol * w * 0.32;
   }
@@ -133,7 +134,13 @@ export default function WaveBackground() {
     if (!canvas) return;
 
     const gl =
-      canvas.getContext('webgl', { antialias: true, alpha: true }) ||
+      canvas.getContext('webgl', {
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        powerPreference: 'high-performance'
+      }) ||
       (canvas.getContext('experimental-webgl') as WebGLRenderingContext | null);
 
     if (!gl) return;
@@ -201,8 +208,15 @@ export default function WaveBackground() {
     gl.uniform1f(u_bendRadius, 4.5);
     gl.uniform1f(u_bendStrength, -0.45);
 
-    let animationFrameId: number;
+    let animationFrameId = 0;
+    let isVisible = true;
+    let isTabVisible = typeof document !== 'undefined' ? !document.hidden : true;
+    const reducedMotionQuery =
+      typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    let prefersReducedMotion = reducedMotionQuery ? reducedMotionQuery.matches : false;
+
     const startTime = performance.now();
+    let cachedRect = canvas.getBoundingClientRect();
 
     let targetMouseX = -1000;
     let targetMouseY = -1000;
@@ -211,10 +225,9 @@ export default function WaveBackground() {
     let bendInfluence = 0;
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      targetMouseX = (e.clientX - rect.left) * (canvas.width / (rect.width || 1));
-      targetMouseY = (e.clientY - rect.top) * (canvas.height / (rect.height || 1));
+      if (!isVisible || !isTabVisible) return;
+      targetMouseX = (e.clientX - cachedRect.left) * (canvas.width / (cachedRect.width || 1));
+      targetMouseY = (e.clientY - cachedRect.top) * (canvas.height / (cachedRect.height || 1));
       bendInfluence = 1.0;
     };
 
@@ -222,10 +235,11 @@ export default function WaveBackground() {
 
     const resize = () => {
       if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.max(rect.width || window.innerWidth, 320);
-      const height = Math.max(rect.height || window.innerHeight, 320);
+      cachedRect = canvas.getBoundingClientRect();
+      // Cap DPR at 1.0 for silky glow shader: cuts fragment load up to 4x on HiDPI displays
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
+      const width = Math.max(cachedRect.width || window.innerWidth, 320);
+      const height = Math.max(cachedRect.height || window.innerHeight, 320);
       const displayWidth = Math.floor(width * dpr);
       const displayHeight = Math.floor(height * dpr);
 
@@ -236,14 +250,19 @@ export default function WaveBackground() {
       }
     };
 
+    const updateRectOnScroll = () => {
+      if (isVisible) {
+        cachedRect = canvas.getBoundingClientRect();
+      }
+    };
+
     resize();
     window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('scroll', updateRectOnScroll, { passive: true });
 
-    const render = () => {
-      const now = performance.now();
+    const drawFrame = (now: number) => {
       const elapsed = (now - startTime) * 0.001;
 
-      // Mouse damping
       currentMouseX += (targetMouseX - currentMouseX) * 0.06;
       currentMouseY += (targetMouseY - currentMouseY) * 0.06;
       bendInfluence *= 0.985;
@@ -259,16 +278,73 @@ export default function WaveBackground() {
       gl.uniform2f(u_parallaxOffset, normX, normY);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
 
+    const render = (now: number) => {
+      if (!isVisible || !isTabVisible || prefersReducedMotion) {
+        animationFrameId = 0;
+        return;
+      }
+      drawFrame(now);
       animationFrameId = requestAnimationFrame(render);
     };
 
-    render();
+    const startLoop = () => {
+      if (prefersReducedMotion) {
+        drawFrame(performance.now());
+        return;
+      }
+      if (!animationFrameId && isVisible && isTabVisible) {
+        animationFrameId = requestAnimationFrame(render);
+      }
+    };
+
+    const stopLoop = () => {
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+      }
+    };
+
+    // Pause WebGL shader when scrolled off-screen
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries.some((entry) => entry.isIntersecting);
+        if (isVisible && isTabVisible) startLoop();
+        else stopLoop();
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(canvas);
+
+    const handleVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isVisible && isTabVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const handleReducedMotionChange = (e: MediaQueryListEvent) => {
+      prefersReducedMotion = e.matches;
+      if (prefersReducedMotion) {
+        stopLoop();
+        drawFrame(performance.now());
+      } else if (isVisible && isTabVisible) {
+        startLoop();
+      }
+    };
+    reducedMotionQuery?.addEventListener('change', handleReducedMotionChange);
+
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      stopLoop();
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      reducedMotionQuery?.removeEventListener('change', handleReducedMotionChange);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('scroll', updateRectOnScroll);
       gl.deleteProgram(prog);
       gl.deleteShader(vert);
       gl.deleteShader(frag);
@@ -281,7 +357,7 @@ export default function WaveBackground() {
       <canvas
         ref={canvasRef}
         className="w-full h-full block"
-        style={{ mixBlendMode: 'screen', opacity: 0.95 }}
+        style={{ opacity: 0.95 }}
       />
     </div>
   );
