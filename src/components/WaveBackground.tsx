@@ -129,24 +129,15 @@ export default function WaveBackground() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Prefer hardware-accelerated WebGL; if unavailable, fall back to a single rendered frame cleanly
-    let isSoftwareContext = false;
-    let gl =
+    const gl =
       canvas.getContext('webgl', {
         antialias: false,
         alpha: true,
         depth: false,
         stencil: false,
-        failIfMajorPerformanceCaveat: true,
         powerPreference: 'low-power'
-      }) || null;
-
-    if (!gl) {
-      isSoftwareContext = true;
-      gl =
-        canvas.getContext('webgl', { antialias: false, alpha: true, depth: false, stencil: false }) ||
-        (canvas.getContext('experimental-webgl') as WebGLRenderingContext | null);
-    }
+      }) ||
+      (canvas.getContext('experimental-webgl') as WebGLRenderingContext | null);
 
     if (!gl) return;
 
@@ -266,8 +257,7 @@ export default function WaveBackground() {
     window.addEventListener('scroll', updateRectOnScroll, { passive: true });
 
     let lastDrawTime = 0;
-    let slowFrames = 0;
-    const TARGET_FRAME_MS = 33;
+    const TARGET_FRAME_MS = 24;
 
     const drawFrame = (now: number) => {
       const elapsed = (now - startTime) * 0.001;
@@ -296,21 +286,8 @@ export default function WaveBackground() {
       }
 
       if (now - lastDrawTime >= TARGET_FRAME_MS) {
-        const frameStart = performance.now();
         drawFrame(now);
-        const frameCost = performance.now() - frameStart;
         lastDrawTime = now;
-
-        // Freeze smoothly on the rendered wave frame if software rendering or >45ms/frame
-        if (isSoftwareContext || frameCost > 45) {
-          slowFrames += 1;
-          if (isSoftwareContext || slowFrames >= 3) {
-            animationFrameId = 0;
-            return;
-          }
-        } else {
-          slowFrames = 0;
-        }
       }
 
       animationFrameId = requestAnimationFrame(render);

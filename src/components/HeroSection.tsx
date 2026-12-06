@@ -75,7 +75,7 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
       <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-8 items-center relative z-10">
         
         {/* Left Column: Headlines & Call to Action */}
-        <div className="lg:col-span-7 text-left space-y-4 sm:space-y-6">
+        <div className="lg:col-span-7 text-left space-y-4 sm:space-y-6 hero-enter-left">
           {/* Main Headline */}
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15]">
             {t('landing.hero.titleLine1')}
@@ -111,7 +111,7 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
         </div>
 
         {/* Right Column: Exact Sparklingtech 3D Orbit & Traveling Glass Bubbles */}
-        <div className="lg:col-span-5 flex items-center justify-center relative min-h-[260px] sm:min-h-[380px] lg:min-h-[440px]">
+        <div className="lg:col-span-5 flex items-center justify-center relative min-h-[260px] sm:min-h-[380px] lg:min-h-[440px] hero-enter-right">
           <div className="hero-orbit">
             <div className="hero-orbit-scaler">
               
