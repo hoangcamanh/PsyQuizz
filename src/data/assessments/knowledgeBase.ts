@@ -366,6 +366,15 @@ const CROSS_LANG_SYNONYMS: Record<string, string[]> = {
   career: ['nghe nghiep', 'cong viec', 'career', 'job', 'work']
 };
 
+function resolveKnowledgeEntry(assessmentId: string): CuratedAssessmentKnowledge {
+  const norm = (assessmentId || '').toLowerCase().trim();
+  if (KNOWLEDGE_BASE[norm]) return KNOWLEDGE_BASE[norm];
+  if (norm.includes('dass')) return KNOWLEDGE_BASE['dass-21'];
+  if (norm.includes('bfi') || norm.includes('big')) return KNOWLEDGE_BASE['bfi-44'];
+  if (norm.includes('eysenck') || norm.includes('epi')) return KNOWLEDGE_BASE['eysenck'];
+  return KNOWLEDGE_BASE['adhd'];
+}
+
 /**
  * Retrieves the most relevant grounded excerpts from KNOWLEDGE_BASE for RAG.
  */
@@ -375,7 +384,7 @@ export function retrieveKnowledgeChunks(
   userResultsSummary?: string,
   maxChunks = 4
 ): RetrievedCitationChunk[] {
-  const kb = KNOWLEDGE_BASE[assessmentId] || KNOWLEDGE_BASE['adhd'];
+  const kb = resolveKnowledgeEntry(assessmentId);
   const combinedQuery = `${userQuestion || ''} ${userResultsSummary || ''}`
     .toLowerCase()
     .normalize('NFD')
@@ -490,7 +499,7 @@ export function queryAssessmentKnowledge(
   userResultsSummary?: string,
   locale: 'en' | 'vi' = 'en'
 ): { answer: string; source: string; citation: string; tags: string[] } {
-  const kb = KNOWLEDGE_BASE[assessmentId] || KNOWLEDGE_BASE['adhd'];
+  const kb = resolveKnowledgeEntry(assessmentId);
   const qLower = userQuestion.toLowerCase().trim();
 
   // Keyword intent mapping (supports both English and Vietnamese query terms)
