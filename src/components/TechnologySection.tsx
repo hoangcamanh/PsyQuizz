@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { motion } from 'framer-motion';
 import { useTranslation } from '@/i18n/I18nContext';
 
 export default function TechnologySection() {
@@ -97,13 +96,9 @@ export default function TechnologySection() {
 
         {/* 3 Large Cards with Perfectly Aligned Titles and Details */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-10">
-          {cards.map((card, idx) => (
-            <motion.div
+          {cards.map((card) => (
+            <div
               key={card.id}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-40px' }}
-              transition={{ duration: 0.45, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
               className={`rounded-[28px] sm:rounded-[32px] p-7 sm:p-10 lg:p-12 bg-[#0c051a]/95 backdrop-blur-sm border ${card.borderColor} transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 ${card.glowColor} flex flex-col items-center text-center min-h-[300px] sm:min-h-[390px] lg:min-h-[440px] justify-center group`}
             >
               {/* Element Icon */}
@@ -124,7 +119,7 @@ export default function TechnologySection() {
                   {card.description}
                 </p>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
 

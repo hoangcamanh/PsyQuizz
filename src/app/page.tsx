@@ -1,19 +1,21 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
 import PurposeSection from '@/components/PurposeSection';
 import ExploreSection from '@/components/ExploreSection';
 import TechnologySection from '@/components/TechnologySection';
-import AssessmentModal from '@/components/AssessmentModal';
 import FloatingWidgets from '@/components/FloatingWidgets';
 import Footer from '@/components/Footer';
 import { getLocalizedAssessments, AssessmentData } from '@/config/assessments';
 import { useTranslation } from '@/i18n/I18nContext';
 import { trackLiveEvent } from '@/lib/realtimeAnalytics';
 import { getDaysSinceLastDass21 } from '@/lib/assessmentHistory';
+
+const AssessmentModal = dynamic(() => import('@/components/AssessmentModal'), { ssr: false });
 
 export default function HomePage() {
   const { locale } = useTranslation();

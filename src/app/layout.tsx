@@ -1,9 +1,17 @@
 import './globals.css';
 import type { Metadata } from 'next';
 import Script from 'next/script';
+import { Libre_Franklin } from 'next/font/google';
 import { I18nProvider } from '@/i18n/I18nContext';
 import { AnonymousProvider } from '@/context/AnonymousContext';
 import { GA_MEASUREMENT_ID } from '@/lib/ga4';
+
+const libreFranklin = Libre_Franklin({
+  subsets: ['latin', 'vietnamese'],
+  weight: ['300', '400', '500', '600', '700', '800'],
+  display: 'swap',
+  variable: '--font-libre-franklin',
+});
 
 export const metadata: Metadata = {
   title: 'PsyQuizz — Know Your Mind, Discover Yourself',
@@ -20,20 +28,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="scroll-smooth">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Libre+Franklin:ital,wght@0,300..900;1,300..900&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="bg-brand-cosmic text-white selection:bg-brand-purple selection:text-white antialiased min-h-screen">
+    <html lang="en" className={`scroll-smooth ${libreFranklin.variable}`}>
+      <body className={`${libreFranklin.className} bg-brand-cosmic text-white selection:bg-brand-purple selection:text-white antialiased min-h-screen`}>
         {GA_MEASUREMENT_ID && (
           <>
             <Script

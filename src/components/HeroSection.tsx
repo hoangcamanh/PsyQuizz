@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'framer-motion';
 import WaveBackground from './WaveBackground';
 import { useTranslation } from '@/i18n/I18nContext';
 
@@ -11,14 +10,12 @@ interface HeroSectionProps {
 }
 
 const ORBIT_STARS = [
-  { color: 'blue', scale: 0.55, dur: 10, begin: 0, twinkleDur: 2.4, twinkleDelay: 0 },
-  { color: 'purple', scale: 0.4, dur: 13, begin: -1.625, twinkleDur: 3.1, twinkleDelay: -0.8 },
-  { color: 'pink', scale: 0.62, dur: 16, begin: -4, twinkleDur: 2, twinkleDelay: -1.4 },
-  { color: 'blue', scale: 0.35, dur: 11, begin: -4.125, twinkleDur: 2.8, twinkleDelay: -2 },
-  { color: 'pink', scale: 0.46, dur: 14, begin: -7, twinkleDur: 3.4, twinkleDelay: -0.4 },
-  { color: 'purple', scale: 0.5, dur: 12, begin: -7.5, twinkleDur: 2.2, twinkleDelay: -1.1 },
-  { color: 'blue', scale: 0.42, dur: 15, begin: -11.25, twinkleDur: 2.6, twinkleDelay: -1.8 },
-  { color: 'pink', scale: 0.38, dur: 9, begin: -7.875, twinkleDur: 3, twinkleDelay: -0.2 },
+  { color: 'blue', scale: 0.55, offset: '6%', twinkleDur: 2.8, twinkleDelay: 0 },
+  { color: 'purple', scale: 0.44, offset: '19%', twinkleDur: 3.4, twinkleDelay: -0.8 },
+  { color: 'pink', scale: 0.6, offset: '34%', twinkleDur: 2.5, twinkleDelay: -1.4 },
+  { color: 'blue', scale: 0.4, offset: '52%', twinkleDur: 3.1, twinkleDelay: -2 },
+  { color: 'pink', scale: 0.48, offset: '68%', twinkleDur: 3.6, twinkleDelay: -0.4 },
+  { color: 'purple', scale: 0.5, offset: '84%', twinkleDur: 2.6, twinkleDelay: -1.1 },
 ];
 
 export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionProps) {
@@ -76,12 +73,7 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
       <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-8 items-center relative z-10">
         
         {/* Left Column: Headlines & Call to Action */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="lg:col-span-7 text-left space-y-4 sm:space-y-6"
-        >
+        <div className="lg:col-span-7 text-left space-y-4 sm:space-y-6">
           {/* Main Headline */}
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.15]">
             {t('landing.hero.titleLine1')}
@@ -114,19 +106,14 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
               {t('landing.hero.cta')}
             </button>
           </div>
-        </motion.div>
+        </div>
 
         {/* Right Column: Exact Sparklingtech 3D Orbit & Traveling Glass Bubbles */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.1 }}
-          className="lg:col-span-5 flex items-center justify-center relative min-h-[260px] sm:min-h-[380px] lg:min-h-[440px]"
-        >
+        <div className="lg:col-span-5 flex items-center justify-center relative min-h-[260px] sm:min-h-[380px] lg:min-h-[440px]">
           <div className="hero-orbit">
             <div className="hero-orbit-scaler">
               
-              {/* SVG Orbit Ellipse & Twinkling Traveling Stars */}
+              {/* SVG Orbit Ellipse & Compositor-Twinkling Stars */}
               <svg
                 className="hero-orbit-svg"
                 width="440"
@@ -152,24 +139,18 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
                   d="M 417.34 68.18 A 210 95 -20 1 1 417.05 67.41 Z"
                 />
 
-                {/* 8 Traveling & Twinkling 4-Point Stars */}
+                {/* Twinkling 4-Point Stars anchored cleanly via CSS offset-path */}
                 {ORBIT_STARS.map((star, idx) => (
                   <g
                     key={idx}
                     className={`hero-track-star hero-track-star--${star.color}`}
                     style={{
+                      offsetPath: 'path("M 417.34 68.18 A 210 95 -20 1 1 417.05 67.41 Z")',
+                      offsetDistance: star.offset,
                       animationDuration: `${star.twinkleDur}s`,
                       animationDelay: `${star.twinkleDelay}s`,
-                    }}
+                    } as React.CSSProperties}
                   >
-                    <animateMotion
-                      dur={`${star.dur}s`}
-                      begin={`${star.begin}s`}
-                      repeatCount="indefinite"
-                      rotate="auto"
-                    >
-                      <mpath href="#hero-ellipse" xlinkHref="#hero-ellipse" />
-                    </animateMotion>
                     <path
                       d="M12 0C12 4.2 4.2 12 0 12C4.2 12 12 19.8 12 24C12 19.8 19.8 12 24 12C19.8 12 12 4.2 12 0Z"
                       transform={`scale(${star.scale}) translate(-12,-12)`}
@@ -204,7 +185,7 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
 
             </div>
           </div>
-        </motion.div>
+        </div>
 
       </div>
     </section>

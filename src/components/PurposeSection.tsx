@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { motion } from 'framer-motion';
 import { getLocalizedAssessments, AssessmentData } from '@/config/assessments';
 import { useTranslation } from '@/i18n/I18nContext';
 
@@ -57,11 +56,7 @@ export default function PurposeSection({
       <span id="about" className="absolute -top-10 left-0" />
 
       {/* Giant Luminous White Container Card for Core Psychological Assessments */}
-      <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-60px' }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      <div
         className="max-w-6xl mx-auto rounded-[28px] sm:rounded-[44px] md:rounded-[52px] bg-white/95 backdrop-blur-sm text-[#242730] p-6 sm:p-12 lg:p-16 py-10 sm:py-16 lg:py-20 shadow-[0_20px_60px_-15px_rgba(103,75,190,0.14)] border border-white/80 relative z-10"
       >
         {/* Title & Subtitle: Ample padding ensuring descenders like 'g' are fully rendered */}
@@ -77,14 +72,10 @@ export default function PurposeSection({
 
         {/* 4 Elements Grid with Horizontal Alignment across all 4 columns */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 items-stretch">
-          {items.map((item, idx) => (
-            <motion.div
+          {items.map((item) => (
+            <div
               key={item.title}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-col items-center text-center group cursor-pointer h-full justify-between"
+              className="flex flex-col items-center text-center group cursor-pointer h-full justify-between transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1"
               onClick={() => onSelectAssessment(item.assessment)}
             >
               {/* 1. Element Icon Container */}
@@ -125,11 +116,11 @@ export default function PurposeSection({
                   {t('landing.purpose.takeTest')}
                 </button>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
 
-      </motion.div>
+      </div>
     </section>
   );
 }

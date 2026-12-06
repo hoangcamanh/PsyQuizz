@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Menu, X, Crown, History } from 'lucide-react';
@@ -8,8 +9,9 @@ import { useTranslation } from '@/i18n/I18nContext';
 import { useAnonymous } from '@/context/AnonymousContext';
 import LanguageSwitcher from './LanguageSwitcher';
 import AnonymousKeyBadge from './AnonymousKeyBadge';
-import PremiumUpgradeModal from './PremiumUpgradeModal';
-import AssessmentHistoryModal from './AssessmentHistoryModal';
+
+const PremiumUpgradeModal = dynamic(() => import('./PremiumUpgradeModal'), { ssr: false });
+const AssessmentHistoryModal = dynamic(() => import('./AssessmentHistoryModal'), { ssr: false });
 
 interface HeaderProps {
   onOpenAuth?: (mode: 'login' | 'signup') => void;

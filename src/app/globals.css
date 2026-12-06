@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Libre+Franklin:ital,wght@0,300..900;1,300..900&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -14,31 +12,18 @@ html {
   scroll-behavior: smooth;
 }
 
-html,
-body,
-button,
-input,
-textarea,
-select,
-h1, h2, h3, h4, h5, h6,
-p, span, a, label, li {
-  font-family: 'Libre Franklin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+/* Native 90% rem scaling on desktop without Chromium body zoom compositing overhead */
+@media (min-width: 1024px) {
+  html {
+    font-size: 14.4px;
+  }
 }
 
 body {
   color: rgb(var(--foreground-rgb));
   background: #080314;
-  font-family: 'Libre Franklin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  font-family: var(--font-libre-franklin), 'Libre Franklin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   overflow-x: hidden;
-}
-
-/* Cho toàn bộ màn hình nhỏ đi 10% so với tỉ lệ máy tính (90% zoom on desktop) */
-@media (min-width: 1024px) {
-  body {
-    zoom: 0.9;
-    -moz-transform: scale(0.9);
-    -moz-transform-origin: top center;
-  }
 }
 
 /* Custom Scrollbar */
@@ -231,17 +216,13 @@ body {
 
 .hero-bubble-glass {
   align-items: center;
-  background: radial-gradient(circle at 26% 15%, #fff 0%, rgba(255, 255, 255, 0.95) 3%, rgba(255, 255, 255, 0) 8%),
-              radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.3) 12%, rgba(255, 255, 255, 0.08) 22%, rgba(255, 255, 255, 0) 36%),
-              radial-gradient(circle at 78% 82%, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 32%),
-              radial-gradient(circle at 60% 62%, var(--bubble-color) 0%, rgba(5, 5, 18, 0.85) 80%);
+  background: radial-gradient(circle at 28% 20%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.14) 22%, rgba(255, 255, 255, 0) 44%),
+              radial-gradient(circle at 60% 62%, var(--bubble-color) 0%, rgba(5, 5, 18, 0.88) 82%);
   border: 1.5px solid color-mix(in srgb, var(--bubble-color) 65%, #fff 35%);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bubble-color) 50%, transparent),
-              inset -8px -10px 18px rgba(0, 0, 0, 0.4),
-              inset 6px 8px 16px rgba(255, 255, 255, 0.18),
-              0 12px 30px rgba(0, 0, 0, 0.45),
-              0 0 18px var(--bubble-color);
+  box-shadow: inset -6px -8px 16px rgba(0, 0, 0, 0.45),
+              0 10px 24px rgba(0, 0, 0, 0.4),
+              0 0 16px var(--bubble-color);
   display: flex;
   height: 100%;
   justify-content: center;
@@ -253,10 +234,10 @@ body {
 }
 
 .hero-bubble-rim {
-  background: radial-gradient(circle, transparent 87%, color-mix(in srgb, var(--bubble-color) 75%, #fff 25%) 95%, transparent 100%);
+  background: radial-gradient(circle, transparent 87%, color-mix(in srgb, var(--bubble-color) 65%, #fff 35%) 96%, transparent 100%);
   border-radius: 50%;
   inset: 0;
-  mix-blend-mode: screen;
+  opacity: 0.75;
   pointer-events: none;
   position: absolute;
   z-index: 3;
