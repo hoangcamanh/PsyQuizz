@@ -31,6 +31,9 @@ export default function Footer({ onOpenTest }: FooterProps) {
               <stop offset="75%" stopColor="#EC4899" stopOpacity="0.9" />
               <stop offset="100%" stopColor="#6366F1" stopOpacity="0.5" />
             </linearGradient>
+            <filter id="parabola-filter" x="-10%" y="-20%" width="120%" height="150%">
+              <feDropShadow dx="0" dy="-4" stdDeviation="6" floodColor="#a855f7" floodOpacity="0.6" />
+            </filter>
           </defs>
           {/* Filled footer body underneath the parabola */}
           <path
@@ -43,6 +46,7 @@ export default function Footer({ onOpenTest }: FooterProps) {
             fill="none"
             stroke="url(#parabola-glow)"
             strokeWidth="3"
+            filter="url(#parabola-filter)"
           />
         </svg>
       </div>

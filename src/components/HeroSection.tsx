@@ -10,12 +10,14 @@ interface HeroSectionProps {
 }
 
 const ORBIT_STARS = [
-  { color: 'blue', scale: 0.55, offset: '6%', twinkleDur: 2.8, twinkleDelay: 0 },
-  { color: 'purple', scale: 0.44, offset: '19%', twinkleDur: 3.4, twinkleDelay: -0.8 },
-  { color: 'pink', scale: 0.6, offset: '34%', twinkleDur: 2.5, twinkleDelay: -1.4 },
-  { color: 'blue', scale: 0.4, offset: '52%', twinkleDur: 3.1, twinkleDelay: -2 },
-  { color: 'pink', scale: 0.48, offset: '68%', twinkleDur: 3.6, twinkleDelay: -0.4 },
-  { color: 'purple', scale: 0.5, offset: '84%', twinkleDur: 2.6, twinkleDelay: -1.1 },
+  { color: 'blue', scale: 0.55, dur: 10, begin: 0, twinkleDur: 2.4, twinkleDelay: 0 },
+  { color: 'purple', scale: 0.4, dur: 13, begin: -1.625, twinkleDur: 3.1, twinkleDelay: -0.8 },
+  { color: 'pink', scale: 0.62, dur: 16, begin: -4, twinkleDur: 2, twinkleDelay: -1.4 },
+  { color: 'blue', scale: 0.35, dur: 11, begin: -4.125, twinkleDur: 2.8, twinkleDelay: -2 },
+  { color: 'pink', scale: 0.46, dur: 14, begin: -7, twinkleDur: 3.4, twinkleDelay: -0.4 },
+  { color: 'purple', scale: 0.5, dur: 12, begin: -7.5, twinkleDur: 2.2, twinkleDelay: -1.1 },
+  { color: 'blue', scale: 0.42, dur: 15, begin: -11.25, twinkleDur: 2.6, twinkleDelay: -1.8 },
+  { color: 'pink', scale: 0.38, dur: 9, begin: -7.875, twinkleDur: 3, twinkleDelay: -0.2 },
 ];
 
 export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionProps) {
@@ -139,18 +141,24 @@ export default function HeroSection({ onOpenTest, onExploreMore }: HeroSectionPr
                   d="M 417.34 68.18 A 210 95 -20 1 1 417.05 67.41 Z"
                 />
 
-                {/* Twinkling 4-Point Stars anchored cleanly via CSS offset-path */}
+                {/* 8 Traveling & Twinkling 4-Point Stars */}
                 {ORBIT_STARS.map((star, idx) => (
                   <g
                     key={idx}
                     className={`hero-track-star hero-track-star--${star.color}`}
                     style={{
-                      offsetPath: 'path("M 417.34 68.18 A 210 95 -20 1 1 417.05 67.41 Z")',
-                      offsetDistance: star.offset,
                       animationDuration: `${star.twinkleDur}s`,
                       animationDelay: `${star.twinkleDelay}s`,
-                    } as React.CSSProperties}
+                    }}
                   >
+                    <animateMotion
+                      dur={`${star.dur}s`}
+                      begin={`${star.begin}s`}
+                      repeatCount="indefinite"
+                      rotate="auto"
+                    >
+                      <mpath href="#hero-ellipse" xlinkHref="#hero-ellipse" />
+                    </animateMotion>
                     <path
                       d="M12 0C12 4.2 4.2 12 0 12C4.2 12 12 19.8 12 24C12 19.8 19.8 12 24 12C19.8 12 12 4.2 12 0Z"
                       transform={`scale(${star.scale}) translate(-12,-12)`}

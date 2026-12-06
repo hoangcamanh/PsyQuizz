@@ -60,56 +60,56 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   float len = length(baseUv) + 1.0;
   float logLen = log(len);
-  vec3 col = vec3(0.0314, 0.0118, 0.0784);
+  vec3 col = vec3(0.0);
   bool applyBend = interactive && bendInfluence > 0.002;
 
   // 1. Bottom Wave Stream (Vibrant Violet to Pink) - hoist invariant rotation outside loop
   vec2 ruv1 = baseUv * rotate(-0.85 * logLen);
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < 7; ++i) {
     float fi = float(i);
-    float t = fi / 5.0;
+    float t = fi / 6.0;
     vec3 lineCol = mix(vec3(0.45, 0.22, 0.95), vec3(0.92, 0.25, 0.72), t);
     float w = calcWave(
-      ruv1 + vec2(0.055 * fi + 2.0, -0.65),
-      1.5 + 0.20 * fi,
+      ruv1 + vec2(0.05 * fi + 2.0, -0.65),
+      1.5 + 0.18 * fi,
       baseUv,
       mouseUv,
       applyBend
     );
-    col += lineCol * w * 0.42;
+    col += lineCol * w * 0.38;
   }
 
   // 2. Middle Wave Stream (Hot Pink to Cyan/Blue)
   vec2 ruv2 = baseUv * rotate(0.25 * logLen);
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < 7; ++i) {
     float fi = float(i);
-    float t = fi / 5.0;
+    float t = fi / 6.0;
     vec3 lineCol = mix(vec3(0.95, 0.18, 0.65), vec3(0.20, 0.55, 0.98), t);
     float w = calcWave(
-      ruv2 + vec2(0.05 * fi + 5.0, 0.05),
-      2.0 + 0.16 * fi,
+      ruv2 + vec2(0.045 * fi + 5.0, 0.05),
+      2.0 + 0.14 * fi,
       baseUv,
       mouseUv,
       applyBend
     );
-    col += lineCol * w * 0.48;
+    col += lineCol * w * 0.45;
   }
 
   // 3. Top Wave Stream (Electric Blue to Soft Purple)
   vec2 ruv3 = baseUv * rotate(-0.35 * logLen);
   ruv3.x *= -1.0;
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < 7; ++i) {
     float fi = float(i);
-    float t = fi / 5.0;
+    float t = fi / 6.0;
     vec3 lineCol = mix(vec3(0.15, 0.72, 0.95), vec3(0.72, 0.35, 0.95), t);
     float w = calcWave(
-      ruv3 + vec2(0.045 * fi + 8.0, 0.55),
-      1.0 + 0.18 * fi,
+      ruv3 + vec2(0.04 * fi + 8.0, 0.55),
+      1.0 + 0.16 * fi,
       baseUv,
       mouseUv,
       applyBend
     );
-    col += lineCol * w * 0.36;
+    col += lineCol * w * 0.32;
   }
 
   fragColor = vec4(col, 1.0);
@@ -129,16 +129,24 @@ export default function WaveBackground() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Avoid software rasterizers (SwiftShader) that max out CPU on laptops
-    const gl =
+    // Prefer hardware-accelerated WebGL; if unavailable, fall back to a single rendered frame cleanly
+    let isSoftwareContext = false;
+    let gl =
       canvas.getContext('webgl', {
         antialias: false,
-        alpha: false,
+        alpha: true,
         depth: false,
         stencil: false,
         failIfMajorPerformanceCaveat: true,
         powerPreference: 'low-power'
       }) || null;
+
+    if (!gl) {
+      isSoftwareContext = true;
+      gl =
+        canvas.getContext('webgl', { antialias: false, alpha: true, depth: false, stencil: false }) ||
+        (canvas.getContext('experimental-webgl') as WebGLRenderingContext | null);
+    }
 
     if (!gl) return;
 
@@ -233,7 +241,7 @@ export default function WaveBackground() {
     const resize = () => {
       if (!canvas) return;
       cachedRect = canvas.getBoundingClientRect();
-      // Soft glowing ribbons look identical at 0.5x internal resolution while cutting GPU pixel load by 4x
+      // 0.5x internal resolution cuts fragment shader pixel count by 4x while keeping waves silky smooth
       const renderScale = 0.5;
       const width = Math.max(cachedRect.width || window.innerWidth, 320);
       const height = Math.max(cachedRect.height || window.innerHeight, 320);
@@ -259,7 +267,7 @@ export default function WaveBackground() {
 
     let lastDrawTime = 0;
     let slowFrames = 0;
-    const TARGET_FRAME_MS = 33; // Smooth ~30fps cap halves GPU duty cycle on laptops
+    const TARGET_FRAME_MS = 33;
 
     const drawFrame = (now: number) => {
       const elapsed = (now - startTime) * 0.001;
@@ -293,10 +301,10 @@ export default function WaveBackground() {
         const frameCost = performance.now() - frameStart;
         lastDrawTime = now;
 
-        // If device stalls on WebGL (>45ms per frame), freeze on the rendered frame to prevent UI lag
-        if (frameCost > 45) {
+        // Freeze smoothly on the rendered wave frame if software rendering or >45ms/frame
+        if (isSoftwareContext || frameCost > 45) {
           slowFrames += 1;
-          if (slowFrames >= 3) {
+          if (isSoftwareContext || slowFrames >= 3) {
             animationFrameId = 0;
             return;
           }
@@ -376,7 +384,7 @@ export default function WaveBackground() {
       <canvas
         ref={canvasRef}
         className="w-full h-full block"
-        style={{ opacity: 0.95 }}
+        style={{ mixBlendMode: 'screen', opacity: 0.95 }}
       />
     </div>
   );
